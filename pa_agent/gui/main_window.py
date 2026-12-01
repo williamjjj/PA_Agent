@@ -796,6 +796,10 @@ class MainWindow(QMainWindow):
         self._task_progress_label.setObjectName("mutedLabel")
         status_row.addWidget(self._task_progress_label)
         status_row.addStretch()
+        self._history_window_label = QLabel("")
+        self._history_window_label.setObjectName("historyWindowLabel")
+        status_row.addWidget(self._history_window_label)
+        self._update_history_window_label()
         self._last_refresh_ts: float = 0.0
         self._refresh_elapsed_label = QLabel("距上次刷新: —")
         self._refresh_elapsed_label.setObjectName("mutedLabel")
@@ -892,10 +896,11 @@ class MainWindow(QMainWindow):
 
         settings = getattr(self._ctx, "settings", None)
         interval_ms = 1000
-        n_bars = 200
+        n_bars = 3000
         if settings is not None:
             interval_ms = getattr(settings.general, "refresh_interval_ms", 1000)
-            n_bars = self._analysis_bar_count()
+            n_bars = int(settings.general.analysis_bar_count)
+        self._update_history_window_label()
         if self._current_data_source_kind() in ("ashare", "akshare", "tushare") and interval_ms < 2500:
             interval_ms = 2500
 
@@ -1611,7 +1616,52 @@ class MainWindow(QMainWindow):
         settings = getattr(self._ctx, "settings", None)
         if settings is None:
             return 3000
+        window = self._current_history_window()
+        if window and window["actual_bars"] >= 2:
+            return window["actual_bars"]
         return int(getattr(settings.general, "analysis_bar_count", 3000))
+
+    def _current_history_window(self, bars=None) -> dict | None:
+        from pa_agent.data.history_window import history_window
+
+        settings = getattr(self._ctx, "settings", None)
+        if bars is None:
+            observed = getattr(self, "_history_window_identity", None)
+            if observed is not None and observed != self._history_identity():
+                return None
+            bars = getattr(self, "_last_frame_ready_bars", None)
+        if settings is None or not bars:
+            return None
+        return history_window(
+            bars, settings.general.analysis_bar_count,
+            self._symbol_combo.currentText().strip(), self._tf_combo.currentText(),
+            allow_reduce=settings.general.auto_history_limit,
+            now_ms=self._reference_now_ms(),
+        )
+
+    def _history_identity(self) -> tuple:
+        return (self._current_data_source_kind(), self._symbol_combo.currentText().strip(),
+                self._tf_combo.currentText(), self._tv_exchange_text())
+
+    def _update_history_window_label(self) -> None:
+        label = getattr(self, "_history_window_label", None)
+        if label is None:
+            return
+        window = self._current_history_window()
+        settings = getattr(self._ctx, "settings", None)
+        target = settings.general.analysis_bar_count if settings else 3000
+        if window is None:
+            label.setText(f"分析目标 {target} 根 · 等待行情")
+            label.setStyleSheet("")
+        elif window["limited"]:
+            label.setText(f"分析 {window['actual_bars']} 根 · 目标 {target} · 已按来源上限调整")
+            label.setStyleSheet("color: #e6b800;")
+        elif window["available_closed_bars"] < target:
+            label.setText(f"分析目标 {target} 根 · 当前仅 {window['available_closed_bars']} 根")
+            label.setStyleSheet("color: #e6b800;")
+        else:
+            label.setText(f"分析 {target} 根已收盘 K 线")
+            label.setStyleSheet("")
 
     def _on_status_update(self, text: str) -> None:
         """Update the status bar with subscription / analysis / data-delay text."""
@@ -2018,6 +2068,8 @@ class MainWindow(QMainWindow):
         if bars:
             self._data_fetch_pending = False
             self._last_frame_ready_bars = list(bars)
+            self._history_window_identity = self._history_identity()
+            self._update_history_window_label()
             self._ctx.market_observation = {
                 "price": float(bars[0].close), "observed_at_ms": int(time.time()*1000),
                 "symbol": self._symbol_combo.currentText().strip(),
@@ -2047,6 +2099,7 @@ class MainWindow(QMainWindow):
             if pending is not None:
                 self._awaiting_analysis_bars = None
                 symbol, timeframe, count, incremental = pending
+                count = self._analysis_bar_count()
                 if self._bars_sufficient_for_analysis(bars, count):
                     self._start_analysis_with_bars(
                         symbol, timeframe, count, bars, force_incremental=incremental
@@ -2427,7 +2480,9 @@ class MainWindow(QMainWindow):
             now_ms=self._reference_now_ms(),
         ):
             return
-        bar_count = self._pending_submit_bar_count
+        window = self._current_history_window(bars)
+        bar_count = (window["actual_bars"] if window and window["actual_bars"] >= 2
+                     else self._pending_submit_bar_count)
         force_incremental = self._pending_force_incremental
         leaving_demo = self._demo_mode
         if leaving_demo:
@@ -3187,16 +3242,19 @@ class MainWindow(QMainWindow):
             if not _qobject_alive(self):
                 return
             self._snapshot_fetch_worker = None
-            if not self._bars_sufficient_for_analysis(bars, bar_count):
+            self._last_frame_ready_bars = list(bars)
+            self._history_window_identity = self._history_identity()
+            self._update_history_window_label()
+            actual_count = self._analysis_bar_count()
+            if not self._bars_sufficient_for_analysis(bars, actual_count):
                 self._analysis_in_progress = False
                 self._update_submit_button_state()
                 self._status_bar.showMessage("数据不足，请等待图表刷新后再提交")
                 return
-            self._last_frame_ready_bars = list(bars)
             self._start_analysis_with_bars(
                 symbol,
                 timeframe,
-                bar_count,
+                actual_count,
                 bars,
                 force_incremental=force_incremental,
             )
@@ -4539,12 +4597,18 @@ class MainWindow(QMainWindow):
         if settings is None:
             settings = Settings()
 
-        dlg = GeneralSettingsDialog(settings, parent=self)
+        previous_window_settings = (settings.general.analysis_bar_count, settings.general.auto_history_limit)
+        dlg = GeneralSettingsDialog(settings, parent=self, history_window=self._current_history_window())
         dlg.set_decision_flow_play_handler(self._trigger_decision_flow_playback)
         if dlg.exec():
             self._ctx.settings = settings
             self._ai_sidebar.bind_settings(settings)
             self._apply_chart_display_settings()
+            self._update_history_window_label()
+            window_settings = (settings.general.analysis_bar_count, settings.general.auto_history_limit)
+            if window_settings != previous_window_settings and getattr(self, "_refresh_loop", None) is not None:
+                self._stop_refresh_loop()
+                self._start_refresh_loop()
 
     def _apply_chart_display_settings(self) -> None:
         """Sync chart label font sizes and decision-flow zoom from persisted settings."""

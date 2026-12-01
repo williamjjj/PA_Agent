@@ -369,17 +369,34 @@ class EastMoneySource(DataSource):
         """
         from pa_agent.data.ashare_fallback import TENCENT_MINUTE_MAX_BARS
 
+        long_rows = []
+        history_timeframe = {"5": "5m", "15": "15m", "30": "30m", "60": "1h"}.get(period)
+        # East Money and Tencent only expose rolling minute windows. Use the
+        # same-provider long history first when the request exceeds those caps.
+        if not is_index_symbol(symbol) and history_timeframe and want > eastmoney_rolling_cap(period):
+            ok, rows_bs = _call_within_budget(
+                lambda: fetch_minute_history_baostock(symbol, history_timeframe, want),
+                _BAOSTOCK_BUDGET_S,
+                request_group="baostock_history",
+            )
+            if ok and rows_bs and len(rows_bs) >= want:
+                return list(rows_bs)
+            long_rows = list(rows_bs or []) if ok else []
         if want <= TENCENT_MINUTE_MAX_BARS:
             rows = self._try_tencent_minute(symbol, period, want)
             if rows:
                 return rows
         rows = self._try_eastmoney_minute(symbol, period, want)
         if rows:
-            return rows
-        if is_index_symbol(symbol):
+            return rows if len(rows) >= len(long_rows) else long_rows
+        if long_rows:
+            return long_rows
+        if not is_index_symbol(symbol) and history_timeframe and want > eastmoney_rolling_cap(period):
+            return []  # The long-history request was already attempted above.
+        if is_index_symbol(symbol) or history_timeframe is None:
             return []
         ok, rows_bs = _call_within_budget(
-            lambda: fetch_minute_history_baostock(symbol, timeframe, max(want, 1)),
+            lambda: fetch_minute_history_baostock(symbol, history_timeframe, max(want, 1)),
             _BAOSTOCK_BUDGET_S,
             request_group="baostock_history",
         )
@@ -446,32 +463,53 @@ class EastMoneySource(DataSource):
         """
         adjust = get_kline_adjust()
         want = n + 5
+        best_rows = []
+
+        # Baostock's ratio-adjusted full history stays positive across long
+        # dividend histories. Tencent's additive qfq can turn old prices
+        # negative (e.g. 600519), which is unsuitable for the factor engine.
+        long_daily = adjust == "qfq" and timeframe == "1d" and want > 640
+        if long_daily:
+            rows = self._try_baostock_daily(symbol, want)
+            if len(rows) >= n:
+                return rows
+            best_rows = rows
 
         rows = self._try_tencent_daily(symbol, timeframe, want, adjust)
-        if rows:
+        if len(rows) >= n:
             return rows
+        if len(rows) > len(best_rows):
+            best_rows = rows
 
         rows = self._try_eastmoney_daily(symbol, timeframe, want, adjust)
-        if rows:
+        if len(rows) >= n and all(row["low"] > 0 for row in rows):
             return rows
+        if len(rows) > len(best_rows) and all(row["low"] > 0 for row in rows):
+            best_rows = rows
 
-        if adjust == "qfq":
+        if adjust == "qfq" and timeframe == "1d" and not long_daily:
             rows = self._try_baostock_daily(symbol, want)
-            if rows:
+            if len(rows) >= n:
                 return rows
+            if len(rows) > len(best_rows):
+                best_rows = rows
+
+        if best_rows:
+            # Newly listed/suspended instruments may have less history. The
+            # analysis entry point reports its actual count; never pad bars.
+            return best_rows
 
         raise DataSourceTransientError(
-            "K线拉取失败（腾讯、东方财富、Baostock 均不可用），请检查网络后重试"
+            f"{symbol} {timeframe} 未取得有效历史；"
+            "已检查腾讯、东方财富及适用的 Baostock 来源。"
         )
 
     def _try_tencent_daily(
         self, symbol: str, timeframe: str, want: int, adjust: str
     ) -> list[dict[str, Any]]:
-        """腾讯日/周/月线（三入口轮换，不封 IP）。超过 640 根时交给东财。"""
+        """腾讯日/周/月线，超过单页 640 根时按日期向前分页。"""
         from pa_agent.data.ashare_fallback import tencent_period
 
-        if want > 640:
-            return []
         ok, raw = _call_within_budget(
             lambda: tencent_period(
                 symbol, timeframe=timeframe, count=want, adjust=adjust
@@ -487,6 +525,9 @@ class EastMoneySource(DataSource):
         rows = _em_rows_to_bars_asc(raw)
         if len(rows) < min(want, 10):
             return []
+        if any(row["low"] <= 0 for row in rows):
+            logger.info("腾讯 %s %s 长历史含非正复权价格，改用完整备用历史", symbol, timeframe)
+            return []
         logger.debug("腾讯 K 线命中 %s %s（%d 根）", symbol, timeframe, len(rows))
         return rows[-want:]
 
@@ -494,7 +535,7 @@ class EastMoneySource(DataSource):
         self, symbol: str, timeframe: str, want: int, adjust: str
     ) -> list[dict[str, Any]]:
         end = _cn_now().strftime("%Y%m%d")
-        cal_days = min(max(int(want * 1.45) + 25, 75), 3000)
+        cal_days = max(int(want * 1.65) + 40, 75)
         start = (_cn_now() - timedelta(days=cal_days)).strftime("%Y%m%d")
 
         if is_index_symbol(symbol):

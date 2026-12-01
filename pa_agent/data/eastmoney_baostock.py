@@ -71,9 +71,10 @@ def _baostock_code(symbol: str) -> str:
 
 
 def _calendar_days_for_bars(n: int, *, bars_per_day: int = 4) -> int:
-    # A-share ~4 hourly bars per trading day; add calendar buffer for holidays.
-    trading_days = (n // max(bars_per_day, 1)) + 30
-    return max(365, int(trading_days * 1.55))
+    # Use the actual timeframe: 5m has 48 bars/day, not the four hourly bars.
+    # A fixed hourly estimate fetched years of minute data for a 3000-bar view.
+    trading_days = (n + max(bars_per_day, 1) - 1) // max(bars_per_day, 1)
+    return max(30, int((trading_days + 20) * 1.65))
 
 
 def _is_retryable_baostock_error(msg: str) -> bool:
@@ -106,8 +107,14 @@ class _BaostockSession:
 
     @classmethod
     def logout(cls) -> None:
-        with cls._lock:
+        # A timed-out request still owns the socket. Do not wait for its lock
+        # during UI source switching or process shutdown.
+        if not cls._lock.acquire(blocking=False):
+            return
+        try:
             cls._logout_locked()
+        finally:
+            cls._lock.release()
 
     @classmethod
     def execute(cls, label: str, fn: Callable[[], _T]) -> _T:
@@ -197,7 +204,7 @@ def fetch_daily_history_baostock(symbol: str, n: int) -> list[dict[str, Any]]:
 
     code = _baostock_code(symbol)
     end = _cn_now().strftime("%Y-%m-%d")
-    cal_days = min(max(int(n * 1.45) + 25, 75), 420)
+    cal_days = _calendar_days_for_bars(n, bars_per_day=1)
     start = (_cn_now() - timedelta(days=cal_days)).strftime("%Y-%m-%d")
 
     import baostock as bs
@@ -244,7 +251,7 @@ def fetch_minute_history_baostock(
 
     code = _baostock_code(symbol)
     end = _cn_now().strftime("%Y-%m-%d")
-    days = _calendar_days_for_bars(n if timeframe != "4h" else n * 4)
+    days = _calendar_days_for_bars(n, bars_per_day=240 // int(freq))
     start = (_cn_now() - timedelta(days=days)).strftime("%Y-%m-%d")
 
     import baostock as bs
@@ -254,6 +261,9 @@ def fetch_minute_history_baostock(
         if freq != "d"
         else "date,code,open,high,low,close,volume"
     )
+    from pa_agent.data.kline_adjust import get_kline_adjust
+
+    adjustflag = {"qfq": "2", "hfq": "1", "none": "3"}[get_kline_adjust()]
 
     def _query() -> list[list[str]]:
         rs = bs.query_history_k_data_plus(
@@ -262,7 +272,7 @@ def fetch_minute_history_baostock(
             start_date=start,
             end_date=end,
             frequency=freq,
-            adjustflag="2",
+            adjustflag=adjustflag,
         )
         return _collect_baostock_rows(rs)
 

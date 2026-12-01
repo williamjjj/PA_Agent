@@ -272,17 +272,44 @@ def tencent_period(
         return []
     period = _TENCENT_PERIODS.get(str(timeframe), "day")
     fq = {"qfq": "qfq", "hfq": "hfq"}.get(adjust, "")
-    n = max(1, min(int(count), TENCENT_DAILY_MAX_BARS))
-    data = _tencent_kline_payload(_TENCENT_DAILY_PATH, f"{code},{period},,,{n},{fq}")
-    if not data:
-        return []
-    node = data.get(code)
-    if not isinstance(node, dict):
-        return []
-    raw = node.get(f"{fq}{period}") or node.get(period) or []
-    if not isinstance(raw, list) or not raw:
-        return []
-    return _tencent_kline_rows(raw)
+    wanted = max(1, int(count))
+    end = ""
+    rows_by_time: dict[datetime, dict[str, Any]] = {}
+    # The endpoint accepts an end date and returns at most 640 bars per page.
+    # Keep one adjustment mode for every page; never combine other providers.
+    for _ in range(wanted // (TENCENT_DAILY_MAX_BARS - 1) + 2):
+        remaining = wanted - len(rows_by_time)
+        if remaining <= 0:
+            break
+        size = min(remaining + bool(end), TENCENT_DAILY_MAX_BARS)
+        data = _tencent_kline_payload(
+            _TENCENT_DAILY_PATH, f"{code},{period},,{end},{size},{fq}"
+        )
+        node = (data or {}).get(code)
+        if not isinstance(node, dict):
+            return []
+        raw = node.get(f"{fq}{period}") or node.get(period) or []
+        page = _tencent_kline_rows(raw) if isinstance(raw, list) else []
+        if not page:
+            break
+        if end:
+            # Re-request the boundary bar. A changed adjustment base must not
+            # silently join two incompatible price histories.
+            overlap = [row for row in page if row["time"] in rows_by_time]
+            if not overlap or any(
+                row[key] != rows_by_time[row["time"]][key]
+                for row in overlap for key in ("open", "high", "low", "close", "volume")
+            ):
+                raise ValueError("腾讯历史分页的复权或数据边界不一致，请重新获取。")
+        before = len(rows_by_time)
+        rows_by_time.update({row["time"]: row for row in page})
+        next_end = page[0]["time"].strftime("%Y-%m-%d")
+        if len(rows_by_time) == before or (end and next_end >= end):
+            break
+        end = next_end
+        if len(page) < size:
+            break
+    return sorted(rows_by_time.values(), key=lambda row: row["time"])[-wanted:]
 
 
 def tencent_daily(

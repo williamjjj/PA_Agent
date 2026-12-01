@@ -52,21 +52,33 @@ def _load_chart(args, *, research: bool = False) -> dict:
         value = _read_json(args.input)
         return identify(value.get("dataset", value))
     if args.source:
+        from pa_agent.config.settings import load_settings
         from pa_agent.data.factory import create_data_source
+        from pa_agent.data.history_window import history_window
         from pa_agent.data.snapshot import take_snapshot_from_bars
         from pa_agent.quant.data import chart_data
         from pa_agent.quant.snapshots import dataset_hash
+        settings = load_settings()
         source = create_data_source(args.source)
         try:
             source.connect()
             if args.source == "tradingview":
                 source.set_exchange(args.exchange)
             source.subscribe(args.symbol, args.timeframe)
-            frame = take_snapshot_from_bars([bar for bar in source.latest_snapshot(args.bars+55) if bar.closed], args.bars,
+            bars = source.latest_snapshot(args.bars + 55)
+            window = history_window(bars, args.bars, args.symbol, args.timeframe,
+                                    allow_reduce=settings.general.auto_history_limit)
+            if window["actual_bars"] < 2:
+                raise ValueError("数据源至少需要返回 2 根已收盘 K 线。")
+            if window["limited"]:
+                print(f"历史范围已调整：目标 {args.bars} 根，实际使用 "
+                      f"{window['actual_bars']} 根已收盘 K 线。", file=sys.stderr)
+            frame = take_snapshot_from_bars(bars, window["actual_bars"],
                                             args.symbol, args.timeframe)
             chart = chart_data(frame)
             chart.update(source=args.source, captured_at=frame.snapshot_ts_local_ms,
-                         request={"exchange": args.exchange}, adjustment="provider")
+                         request={"exchange": args.exchange}, adjustment="provider",
+                         history_window=window)
             chart["dataset_hash"] = dataset_hash(chart)
             return identify(chart)
         finally:
@@ -109,7 +121,8 @@ def analyze(args, cancel):
     from pa_agent.quant.snapshots import dataset_hash
     chart = {**chart_data(frame), "source":chart["source"], "captured_at":frame.snapshot_ts_local_ms,
              "market_kind":chart.get("market_kind", "continuous_spot"),
-             "request":chart.get("request", {}), "adjustment":chart.get("adjustment", "provider")}
+             "request":chart.get("request", {}), "adjustment":chart.get("adjustment", "provider"),
+             **({"history_window": chart["history_window"]} if "history_window" in chart else {})}
     chart["dataset_hash"] = dataset_hash(chart)
     exp = ExperienceReader(experience_dir=EXPERIENCE_DIR)
     writer = PendingWriter(pending_dir=RECORDS_PENDING_DIR, api_key=settings.provider.api_key)
@@ -231,6 +244,7 @@ def main(argv=None) -> int:
                       "settings_path":str(SETTINGS_JSON_PATH),
                       "analysis_profile":{
                           "bars":settings.general.analysis_bar_count,
+                          "auto_history_limit":settings.general.auto_history_limit,
                           "source":settings.general.last_data_source,
                           "symbol":settings.general.last_symbol,
                           "timeframe":settings.general.last_timeframe,

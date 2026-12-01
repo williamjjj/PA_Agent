@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
@@ -27,14 +28,19 @@ from pa_agent.config.paths import SETTINGS_JSON_PATH
 class GeneralSettingsDialog(QDialog):
     """通用设置对话框 — 交易决策、图表、分析行为等."""
 
-    def __init__(self, settings: Settings, parent: QWidget | None = None) -> None:
+    def __init__(self, settings: Settings, parent: QWidget | None = None, *, history_window=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("通用设置")
         self.setMinimumWidth(540)
         self._settings = settings
+        self._history_window = dict(history_window or {})
+        self._target_bar_count = settings.general.analysis_bar_count
         self._decision_flow_play_handler: Callable[[], None] | None = None
         self._setup_ui()
         self._load_values()
+        self._analysis_bar_count_spin.valueChanged.connect(self._on_bar_count_edited)
+        self._auto_history_limit_check.toggled.connect(self._apply_history_window)
+        self._apply_history_window()
 
     # ── UI ────────────────────────────────────────────────────────────────────
 
@@ -98,6 +104,11 @@ class GeneralSettingsDialog(QDialog):
             "提交 AI 分析时使用的已收盘 K 线根数（不含当前未收盘 K 线）。"
         )
         analysis_form.addRow("用于分析的 K 线数量:", self._analysis_bar_count_spin)
+        self._auto_history_limit_check = QCheckBox("历史不足时自动使用可用根数")
+        analysis_form.addRow("历史范围:", self._auto_history_limit_check)
+        self._history_window_label = QLabel()
+        self._history_window_label.setWordWrap(True)
+        analysis_form.addRow("当前可用历史:", self._history_window_label)
 
         self._incremental_max_new_bars_spin = QSpinBox()
         self._incremental_max_new_bars_spin.setRange(0, 500)
@@ -224,6 +235,7 @@ class GeneralSettingsDialog(QDialog):
         self._enable_next_bar_check.blockSignals(False)
 
         self._analysis_bar_count_spin.setValue(g.analysis_bar_count)
+        self._auto_history_limit_check.setChecked(getattr(g, "auto_history_limit", True))
         self._incremental_max_new_bars_spin.setValue(
             int(getattr(g, "incremental_max_new_bars", 10))
         )
@@ -260,7 +272,10 @@ class GeneralSettingsDialog(QDialog):
         g.alert_on_order_opportunity = self._alert_on_order_check.isChecked()
         g.enable_next_bar_prediction = self._enable_next_bar_check.isChecked()
 
-        g.analysis_bar_count = self._analysis_bar_count_spin.value()
+        # A source-imposed display cap must not become the global target when
+        # the user only saves unrelated settings.
+        g.analysis_bar_count = self._target_bar_count
+        g.auto_history_limit = self._auto_history_limit_check.isChecked()
         g.incremental_max_new_bars = self._incremental_max_new_bars_spin.value()
         g.keep_analysis = self._keep_analysis_check.isChecked()
         g.auto_review_enabled = self._auto_review_check.isChecked()
@@ -282,6 +297,32 @@ class GeneralSettingsDialog(QDialog):
         self.accept()
 
     # ── 辅助 ──────────────────────────────────────────────────────────────────
+
+    def _on_bar_count_edited(self, value: int) -> None:
+        self._target_bar_count = value
+        self._apply_history_window()
+
+    def _apply_history_window(self, _checked=None) -> None:
+        available = self._history_window.get("available_closed_bars")
+        automatic = self._auto_history_limit_check.isChecked()
+        maximum = 5000
+        requested = self._history_window.get("requested_bars", self._target_bar_count)
+        limited = available is not None and int(available) < int(requested)
+        if limited and automatic:
+            maximum = min(5000, max(2, int(available)))
+        self._analysis_bar_count_spin.blockSignals(True)
+        self._analysis_bar_count_spin.setMaximum(maximum)
+        self._analysis_bar_count_spin.setValue(min(self._target_bar_count, maximum))
+        self._analysis_bar_count_spin.blockSignals(False)
+        if available is None:
+            self._history_window_label.setText(f"目标 {self._target_bar_count} 根；获取行情后显示实际可用数量。")
+            return
+        actual = min(self._target_bar_count, int(available))
+        mode = f"本次使用 {actual} 根" if automatic else "关闭自动调整，历史不足时停止分析"
+        self._history_window_label.setText(
+            f"目标 {self._target_bar_count} 根，当前可用 {available} 根；{mode}。"
+            "切换数据源后仍按目标根数获取。"
+        )
 
     def set_decision_flow_play_handler(self, handler: Callable[[], None] | None) -> None:
         self._decision_flow_play_handler = handler

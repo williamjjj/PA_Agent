@@ -430,21 +430,17 @@ class TradingViewSource(DataSource):
                 low=float(row.low),
                 close=float(row.close),
                 volume=float(getattr(row, "volume", 0.0)),
-                closed=True,
+                closed=(i != 0),
             )
             if i == 0:
-                # Determine whether the newest bar is still forming.
-                # We must NOT pass bar.closed=True into is_bar_still_forming because
-                # that function short-circuits on bar.closed and would always return
-                # False — defeating the purpose of the check entirely.
-                # Instead, use seconds_until_bar_closes which only looks at the
-                # timestamp, and is robust to constant broker-time offsets.
-                from pa_agent.data.bar_close_wait import seconds_until_bar_closes
+                # Use the same absolute-time/session check as analysis snapshots.
+                # A modulo countdown repeats after close and incorrectly leaves
+                # the final candle unclosed throughout an exchange's downtime.
+                from pa_agent.data.bar_close_wait import is_bar_still_forming
 
-                secs_left = seconds_until_bar_closes(
-                    ts_ms, self._timeframe, now_ms=None
+                still_forming = is_bar_still_forming(
+                    bar, self._timeframe, symbol=user_symbol
                 )
-                still_forming = secs_left is not None and secs_left > 0
                 bar = KlineBar(
                     seq=bar.seq,
                     ts_open=bar.ts_open,

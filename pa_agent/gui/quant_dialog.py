@@ -43,6 +43,8 @@ class QuantDialog(QDialog):
         self._result = None
         self._snapshot_provider = snapshot_provider
         self._source_kind, self._source_settings, self._exchange = source, settings, exchange
+        self._target_bar_count = max(300, min(5000, settings.general.analysis_bar_count if settings else 3000))
+        self._history_window = None
         root = QVBoxLayout(self)
         self._status = QLabel("载入已收盘行情，或选择明确标注的模拟数据。")
         self._status.setWordWrap(True)
@@ -64,7 +66,7 @@ class QuantDialog(QDialog):
         for key, label in MARKET_LABELS.items():
             self._market.addItem(label, key)
         self._market.setCurrentIndex(self._market.findData(infer_market(source, frame.symbol if frame else "", exchange)))
-        self._bar_count = QSpinBox(); self._bar_count.setRange(300, 5000); self._bar_count.setValue(3000)
+        self._bar_count = QSpinBox(); self._bar_count.setRange(300, 5000); self._bar_count.setValue(self._target_bar_count)
         current = QPushButton("使用 PA Agent 当前行情"); current.clicked.connect(self._load_current)
         fetch = QPushButton("从当前数据源获取"); fetch.clicked.connect(self._fetch_source)
         source_row.addWidget(QLabel("市场类型")); source_row.addWidget(self._market)
@@ -115,6 +117,9 @@ class QuantDialog(QDialog):
         root.addWidget(self._plot,2)
         self._notes = QPlainTextEdit(); self._notes.setReadOnly(True); self._notes.setMaximumHeight(120)
         root.addWidget(self._notes)
+        self._bar_count.valueChanged.connect(self._set_target_count)
+        self._symbol.textChanged.connect(self._reset_history_limit)
+        self._tf.currentTextChanged.connect(self._reset_history_limit)
         if frame is not None:
             self._use_frame(frame, source, exchange)
 
@@ -122,13 +127,46 @@ class QuantDialog(QDialog):
         if self._worker and not loaded:
             return
         self._chart = chart
+        self._symbol.blockSignals(True)
+        self._tf.blockSignals(True)
         self._symbol.setText(chart["symbol"])
         self._tf.setCurrentText(chart["timeframe"])
+        self._symbol.blockSignals(False)
+        self._tf.blockSignals(False)
         if chart.get("market_kind"):
             self._market.setCurrentIndex(self._market.findData(chart["market_kind"]))
-        self._status.setText(f"{chart['symbol']} · {chart['timeframe']} · {len(chart['bars'])} 根 · "
+        self._history_window = chart.get("history_window")
+        maximum = 5000
+        count_text = f"实际 {len(chart['bars'])} 根"
+        if self._history_window:
+            self._target_bar_count = int(self._history_window["requested_bars"])
+            if self._history_window["limited"]:
+                maximum = max(300, min(5000, int(self._history_window["available_closed_bars"])))
+            count_text = f"目标 {self._target_bar_count} 根 · 实际 {self._history_window['actual_bars']} 根"
+        self._bar_count.blockSignals(True)
+        self._bar_count.setMaximum(maximum)
+        self._bar_count.setValue(min(self._target_bar_count, maximum))
+        self._bar_count.blockSignals(False)
+        self._status.setText(f"{chart['symbol']} · {chart['timeframe']} · {count_text} · "
                              f"{'模拟数据' if chart['source']=='demo' else chart['source']} · "
                              f"数据指纹 {chart['dataset_hash'][:16]}")
+        if not self._worker:
+            for button in self._buttons:
+                button.setEnabled(True)
+
+    def _set_target_count(self, count):
+        self._target_bar_count = count
+
+    def _reset_history_limit(self, _value=None):
+        self._history_window = None
+        self._bar_count.blockSignals(True)
+        self._bar_count.setMaximum(5000)
+        self._bar_count.setValue(self._target_bar_count)
+        self._bar_count.blockSignals(False)
+        self._chart = None
+        for button in self._buttons:
+            button.setEnabled(False)
+        self._status.setText(f"目标 {self._target_bar_count} 根；重新获取行情后显示当前品种和周期的实际数量。")
 
     def _demo(self):
         from pa_agent.quant.local import demo_dataset
@@ -143,7 +181,17 @@ class QuantDialog(QDialog):
 
     def _use_frame(self, frame, source, exchange):
         from pa_agent.gui.quant_source_worker import chart_from_frame
-        self._set_chart(chart_from_frame(frame, source, exchange, self._market.currentData()))
+        self._source_kind, self._exchange = source, exchange
+        try:
+            chart = chart_from_frame(frame, source, exchange, self._market.currentData(),
+                requested_count=self._target_bar_count,
+                allow_reduce=getattr(self._source_settings.general, "auto_history_limit", True)
+                if self._source_settings else True)
+            self._set_chart(chart)
+        except ValueError as exc:
+            self._reset_history_limit()
+            self._status.setText(str(exc))
+            self._notes.setPlainText(str(exc))
 
     def _load_current(self):
         if self._worker:
@@ -165,7 +213,7 @@ class QuantDialog(QDialog):
             return
         from pa_agent.gui.quant_source_worker import QuantSourceWorker
         worker = self._worker = QuantSourceWorker(self._source_kind, self._source_settings,
-            self._symbol.text().strip(), self._tf.currentText(), self._bar_count.value(),
+            self._symbol.text().strip(), self._tf.currentText(), self._target_bar_count,
             self._exchange, self._market.currentData(), self)
         worker.result_ready.connect(lambda chart: self._set_chart(chart, loaded=True))
         worker.failed.connect(self._notes.setPlainText)
