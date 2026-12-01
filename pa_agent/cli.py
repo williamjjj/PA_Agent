@@ -160,7 +160,8 @@ def main(argv=None) -> int:
         item.add_argument("--exchange", default="OANDA")
         item.add_argument("--market-kind", choices=["continuous_spot", "stock", "futures", "forex"],
                           help="市场类型；行情来源可自动推断，CSV 股票/期货请明确指定")
-        item.add_argument("--bars", type=int, default=100)
+        item.add_argument("--bars", type=int, default=None if command == "analyze" else 100,
+                          help="分析默认沿用保存的K线数量；显式指定可覆盖本次调用")
         item.add_argument("--output", help="保存完整 JSON 结果")
         item.add_argument("--config", help="研究或挖掘配置 JSON")
         if command == "analyze":
@@ -256,6 +257,9 @@ def main(argv=None) -> int:
                         checks.append({"backend":backend,"ok":False,"error":str(exc)})
                 result.update(checks=checks,ok=all(check["ok"] for check in checks))
         else:
+            if args.command == "analyze" and args.bars is None:
+                from pa_agent.config.settings import load_settings
+                args.bars = load_settings().general.analysis_bar_count
             if not 2 <= args.bars <= 5000:
                 raise ValueError("K 线数量须为 2–5000。")
             from pa_agent.util.threading import CancelToken
