@@ -134,6 +134,27 @@ class TestSaveFullSanitizes:
         content = path.read_text(encoding="utf-8")
         assert api_key in content
 
+    def test_records_at_same_second_in_different_minutes_are_not_overwritten(self, tmp_path):
+        from datetime import datetime
+
+        writer = PendingWriter(pending_dir=tmp_path)
+        records = []
+        paths = []
+        for minute in (3, 8):
+            timestamp = datetime(2026, 12, 2, 14, minute, 25).astimezone()
+            record = _make_record("")
+            record.meta.timestamp_local_iso = timestamp.isoformat()
+            record.meta.timestamp_local_ms = int(timestamp.timestamp() * 1000)
+            records.append(record)
+            paths.append(writer.save_full(record))
+
+        assert paths[0] != paths[1]
+        assert len(list(tmp_path.glob("*.json"))) == 2
+        for path, record in zip(paths, records, strict=True):
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            assert saved["meta"]["timestamp_local_ms"] == record.meta.timestamp_local_ms
+            assert saved["meta"]["timestamp_local_iso"] == record.meta.timestamp_local_iso
+
 
 class TestSavePartialSanitizes:
     def test_api_key_not_in_written_file(self, tmp_path):

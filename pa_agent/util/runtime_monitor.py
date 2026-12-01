@@ -29,6 +29,36 @@ def _utc() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _qt_thread_state(window) -> dict:
+    """Count both owned Qt threads and workers deliberately created without a parent."""
+    from PyQt6 import sip
+    from pa_agent.gui.worker_lifetime import _retired_workers
+
+    children = window.findChildren(QThread)
+    roles = {
+        "analysis": getattr(window, "_worker", None),
+        "preparation": getattr(window, "_prep_worker", None),
+        "snapshot": getattr(window, "_snapshot_fetch_worker", None),
+        "refresh": getattr(window, "_refresh_loop", None),
+        "followup": getattr(getattr(window, "_stream_panel", None), "_worker", None),
+    }
+    retired = {worker for worker in _retired_workers if not sip.isdeleted(worker)}
+    threads = set(children) | retired | {
+        worker for worker in roles.values() if isinstance(worker, QThread)
+    }
+    threads = {worker for worker in threads if not sip.isdeleted(worker)}
+    return {
+        "qt_child_threads": len(children),
+        "qt_threads": len(threads),
+        "running_qt_threads": sum(worker.isRunning() for worker in threads),
+        "retired_workers": len(retired),
+        "running_retired_workers": sum(worker.isRunning() for worker in retired),
+        "qt_worker_running": {
+            role: worker in threads and worker.isRunning() for role, worker in roles.items()
+        },
+    }
+
+
 class _ProcessEntry(ctypes.Structure):
     _fields_ = [
         ("size", wintypes.DWORD), ("usage", wintypes.DWORD),
@@ -434,8 +464,7 @@ class RuntimeMonitor(QObject):
                 "recent_heartbeat_gap_s": self.sample_max_gap,
                 "qobjects": len(self.window.findChildren(QObject)), "qt_timers": len(timers),
                 "active_qt_timers": sum(timer.isActive() for timer in timers),
-                "retired_workers": len(getattr(self.window, "_zombie_workers", [])),
-                "qt_threads": len(self.window.findChildren(QThread))}
+                **_qt_thread_state(self.window)}
             self.sample_max_gap = 0
             temp = self.directory / "status.tmp"
             temp.write_text(json.dumps(self.ui_state, ensure_ascii=False, indent=2), encoding="utf-8")
