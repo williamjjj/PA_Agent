@@ -1,6 +1,10 @@
 """Gold default symbol / exchange normalization."""
 from __future__ import annotations
 
+import json
+
+import pytest
+
 from pa_agent.data.market_defaults import (
     GOLD_MT5_SYMBOL,
     GOLD_TV_EXCHANGE,
@@ -20,9 +24,9 @@ from pa_agent.data.market_defaults import (
 from pa_agent.data.tradingview import TV_EXCHANGE_PRESETS
 
 
-def test_crypto_symbol_migrates_to_gold():
+def test_mt5_legacy_crypto_migration_does_not_apply_to_tradingview():
     assert normalize_gold_symbol_for_kind("mt5", "BTCUSD") == GOLD_MT5_SYMBOL
-    assert normalize_gold_symbol_for_kind("tradingview", "BTCUSDT") == GOLD_TV_SYMBOL
+    assert normalize_gold_symbol_for_kind("tradingview", "BTCUSDT") == "BTCUSDT"
 
 
 def test_mt5_suffix_on_tv_becomes_xauusd():
@@ -142,3 +146,61 @@ def test_migrate_general_fixes_tvc_xauusd():
     migrate_general_gold_defaults(general)
     assert general["last_tradingview_exchange"] == "TVC"
     assert general["last_symbol"] == "GOLD"
+
+
+@pytest.mark.parametrize(
+    ("exchange", "symbol"),
+    [
+        ("NASDAQ", "QQQ"),
+        ("NYSE", "IBM"),
+        ("CME_MINI", "ES1!"),
+        ("COMEX", "GC1!"),
+        ("CME", "6E1!"),
+        ("OANDA", "EURUSD"),
+        ("OANDA", "XAGUSD"),
+        ("BINANCE", "BTCUSDT"),
+        ("BINANCE", "1000SHIBUSDT"),
+        ("TSE", "7203"),
+    ],
+)
+def test_tradingview_settings_round_trip_preserves_selected_market(tmp_path, exchange, symbol):
+    from pa_agent.config.settings import load_settings, save_settings
+
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"general": {
+        "last_data_source": "tradingview",
+        "last_tradingview_exchange": exchange,
+        "last_symbol": symbol,
+        "last_timeframe": "5m",
+        "analysis_bar_count": 3000,
+    }}), encoding="utf-8")
+
+    settings = load_settings(path)
+    assert settings.general.last_tradingview_exchange == exchange
+    assert settings.general.last_symbol == symbol
+    assert settings.general.last_timeframe == "5m"
+    assert settings.general.analysis_bar_count == 3000
+    save_settings(settings, path)
+    reread = load_settings(path)
+    assert reread.general == settings.general
+
+
+@pytest.mark.parametrize(
+    ("exchange", "symbol", "expected"),
+    [
+        ("TVC", "XAUUSD", ("TVC", "GOLD")),
+        ("OANDA", "XAUUSDm", ("OANDA", "XAUUSD")),
+        ("TVC", "", ("TVC", "GOLD")),
+        ("", "", ("", "XAUUSD")),
+        ("SSE", "sh600519", ("SSE", "600519")),
+        ("SZSE", "000001.SZ", ("SZSE", "000001")),
+        ("HKEX", "00700.HK", ("HKEX", "00700")),
+        ("", "SPX", ("SP", "SPX")),
+        ("", "ES1!", ("CME_MINI", "ES1!")),
+    ],
+)
+def test_tradingview_migration_retains_gold_equity_and_index_routing(exchange, symbol, expected):
+    general = {"last_data_source": "tradingview", "last_symbol": symbol,
+               "last_tradingview_exchange": exchange}
+    migrate_general_gold_defaults(general)
+    assert (general["last_tradingview_exchange"], general["last_symbol"]) == expected

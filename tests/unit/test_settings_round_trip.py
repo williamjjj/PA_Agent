@@ -19,7 +19,7 @@ def test_defaults(tmp_path):
     # conservative cost/latency default for first-run users.
     assert s.provider.reasoning_effort == "low"
     assert s.provider.context_window == 2_000_000
-    assert s.general.analysis_bar_count == 100
+    assert s.general.analysis_bar_count == 3000
     # 默认数据源为 MT5, 默认品种为现货黄金 XAUUSDm
     assert s.general.last_data_source == "mt5"
     assert s.general.last_symbol == "XAUUSDm"

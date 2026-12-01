@@ -80,7 +80,7 @@ class GeneralSettings(BaseModel):
     """UI and data-feed general settings."""
     model_config = ConfigDict(extra="ignore")
 
-    analysis_bar_count: int = Field(default=100, ge=2, le=5000)
+    analysis_bar_count: int = Field(default=3000, ge=2, le=5000)
     auto_review_enabled: bool = True
     refresh_interval_ms: int = 1000
     context_warning_threshold_pct: float = 99_999_999.0

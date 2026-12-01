@@ -97,7 +97,7 @@ def is_likely_crypto_symbol(symbol: str) -> bool:
 
 
 def normalize_gold_symbol_for_kind(kind: str, symbol: str) -> str:
-    """Map crypto / MT5-style names to gold defaults for *kind*."""
+    """Normalize equity codes and explicit gold aliases; retain MT5 legacy defaults."""
     from pa_agent.data.ashare_common import normalize_ashare_symbol
 
     sym = (symbol or "").strip()
@@ -115,10 +115,11 @@ def normalize_gold_symbol_for_kind(kind: str, symbol: str) -> str:
         hk = normalize_hk_tv_code(sym)
         if _is_hk_tv_code(hk):
             return hk
+        if not sym or sym.upper() == "XAUUSDM":
+            return GOLD_TV_SYMBOL
+        return sym
     if not sym or is_likely_crypto_symbol(sym):
-        return GOLD_TV_SYMBOL if kind == "tradingview" else GOLD_MT5_SYMBOL
-    if kind == "tradingview" and sym.lower().endswith("m") and len(sym) > 2:
-        return GOLD_TV_SYMBOL
+        return GOLD_MT5_SYMBOL
     return sym
 
 
@@ -133,16 +134,12 @@ def normalize_gold_tv_exchange(exchange: str) -> str:
 
 
 def normalize_ashare_tv_code(symbol: str) -> str:
-    """Normalize user input to 6-digit A-share code for TradingView."""
-    from pa_agent.data.akshare_source import normalize_ashare_symbol
-
-    raw = normalize_ashare_symbol(symbol)
-    if raw.startswith(("sh", "sz")) and len(raw) >= 8:
-        return raw[2:8]
-    digits = re.sub(r"\D", "", raw)
-    if len(digits) >= 6:
-        return digits[-6:]
-    return digits
+    """Normalize A-share code forms without extracting digits from other tickers."""
+    match = re.fullmatch(
+        r"(?:(?:SH|SZ|SSE|SZSE)[:.]?)?(\d{6})(?:\.(?:SH|SZ))?",
+        (symbol or "").strip(), re.IGNORECASE,
+    )
+    return match.group(1) if match else ""
 
 
 def _is_ashare_tv_code(code: str) -> bool:
@@ -150,8 +147,12 @@ def _is_ashare_tv_code(code: str) -> bool:
 
 
 def normalize_hk_tv_code(symbol: str) -> str:
-    """Extract digit ticker from user input without changing leading zeros."""
-    return re.sub(r"\D", "", (symbol or "").strip())
+    """Normalize HK code forms, retaining leading zeros and excluding futures."""
+    match = re.fullmatch(
+        r"(?:(?:HK|HKEX|HKG|HONGKONG)[:.]?)?(\d{1,5})(?:\.HK)?",
+        (symbol or "").strip(), re.IGNORECASE,
+    )
+    return match.group(1) if match else ""
 
 
 def _is_hk_tv_code(code: str) -> bool:
@@ -359,7 +360,8 @@ def resolve_tv_hk_pair(
         return "", code, False
     if ex_in in TV_GOLD_SYMBOL_BY_EXCHANGE:
         return TV_HK_EXCHANGE, code, True
-    return TV_HK_EXCHANGE, code, True
+    # Other explicitly selected venues can also use short numeric tickers.
+    return ex_in, code, False
 
 
 def resolve_tv_fetch_pair(exchange: str, symbol: str) -> tuple[str, str]:
@@ -437,7 +439,7 @@ def resolve_tv_pair(
             return hint_ex, upper, True
         return ex_in, upper, False
 
-    # 6. Gold / forex fallback
+    # 6. Correct explicit gold aliases; other tickers pass through unchanged.
     return resolve_tv_gold_pair(exchange, symbol)
 
 
@@ -445,21 +447,18 @@ def resolve_tv_gold_pair(
     exchange: str,
     symbol: str,
 ) -> tuple[str, str, bool]:
-    """Return ``(exchange, symbol, adjusted)`` for a valid TV gold feed.
+    """Correct gold feeds while preserving explicitly selected non-gold instruments.
 
     Fixes common mistake ``TVC`` + ``XAUUSD`` → ``TVC`` + ``GOLD``.
     """
     ex_in = (exchange or "").strip().upper()
     sym = (symbol or "").strip().upper()
-    if is_numeric_tv_equity_symbol(sym):
-        hk = normalize_hk_tv_code(sym)
-        if _is_hk_tv_code(hk):
-            sym = hk
+    if sym == "XAUUSDM":
+        sym = GOLD_TV_SYMBOL
+    if sym and sym not in _GOLD_TV_SYMBOLS:
         if is_tv_exchange_auto(ex_in):
             return "", sym, False
-        if ex_in in TV_EQUITY_EXCHANGES:
-            return ex_in, sym, False
-        return ex_in or "", sym, False
+        return ex_in, sym, False
     if is_tv_exchange_auto(ex_in):
         return "", sym or GOLD_TV_SYMBOL, False
     ex = normalize_gold_tv_exchange(exchange)

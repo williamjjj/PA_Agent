@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from PyQt6.QtCore import QThread, pyqtSignal, QObject
 from PyQt6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 
 if TYPE_CHECKING:
     from pa_agent.config.settings import Settings
+    from pa_agent.data.base import KlineFrame
     from pa_agent.orchestrator.free_chat import FreeChatSession
     from pa_agent.util.threading import CancelToken
 
@@ -45,23 +46,32 @@ class _ChatWorker(QThread):
         user_text: str,
         cancel_token: "CancelToken",
         parent: QObject | None = None,
+        *,
+        snapshot_frame: "KlineFrame | None" = None,
     ) -> None:
         super().__init__(parent)
         self._session = session
         self._user_text = user_text
         self._cancel_token = cancel_token
+        self._snapshot_frame = snapshot_frame
 
     def run(self) -> None:
         from pa_agent.util.stream_batcher import StreamBatcher
         batch = StreamBatcher(lambda stage, kind, text:
                              (self.reasoning_token if kind == "reasoning" else self.content_token).emit(text))
         try:
+            snapshot_text = None
+            if self._snapshot_frame is not None and not self._cancel_token.is_set():
+                from pa_agent.ai.prompt_assembler import PromptAssembler
+
+                snapshot_text = PromptAssembler._render_kline_table(self._snapshot_frame)
             reply = self._session.send(
                 self._user_text,
                 self._cancel_token,
                 on_reasoning_token=lambda c: batch.add("chat", "reasoning", c),
                 on_content_token=lambda c: batch.add("chat", "content", c),
                 on_progress=lambda t: self.progress.emit(t),
+                kline_snapshot=snapshot_text,
             )
             batch.flush()
             hit_pct = round(reply.usage.cache_hit_rate * 100, 1) if reply.usage else 0.0
@@ -80,6 +90,7 @@ class AIStreamPanel(QWidget):
         self._session: Optional["FreeChatSession"] = None
         self._cancel_token: Optional["CancelToken"] = None
         self._worker: Optional[_ChatWorker] = None
+        self._snapshot_provider: Callable[[], KlineFrame | None] | None = None
         self._sending = False
         self._settings: Optional["Settings"] = None
         self._runtime_metadata: dict = {}
@@ -496,6 +507,7 @@ class AIStreamPanel(QWidget):
     def on_analysis_started(self) -> None:
         self.set_input_enabled(False)
         self._session = None
+        self._snapshot_provider = None
         self._cancel_token = None
         self.clear()
 
@@ -510,9 +522,12 @@ class AIStreamPanel(QWidget):
         self,
         session: "FreeChatSession",
         cancel_token: "CancelToken",
+        *,
+        snapshot_provider: "Callable[[], KlineFrame | None] | None" = None,
     ) -> None:
         self._session = session
         self._cancel_token = cancel_token
+        self._snapshot_provider = snapshot_provider
 
     def update_token_display(self, data: dict) -> None:
         backend = self._runtime_metadata.get("backend") or getattr(
@@ -619,6 +634,14 @@ class AIStreamPanel(QWidget):
         text = self._input_edit.text().strip()
         if not text:
             return
+        # Read the refresh-loop cache and freeze the chart on its owning thread.
+        # The immutable frame is formatted in _ChatWorker, away from the GUI.
+        try:
+            snapshot_frame = self._snapshot_provider() if self._snapshot_provider else None
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("Followup snapshot preparation failed")
+            self._phase_label.setText(f"追问快照准备失败：{exc}")
+            return
         from pa_agent.util.threading import CancelToken
 
         self._cancel_token = CancelToken()
@@ -642,7 +665,10 @@ class AIStreamPanel(QWidget):
         )
         self._input_edit.setEnabled(False)
 
-        self._worker = _ChatWorker(self._session, text, self._cancel_token, parent=self)
+        self._worker = _ChatWorker(
+            self._session, text, self._cancel_token, parent=self,
+            snapshot_frame=snapshot_frame,
+        )
         self._worker.reasoning_token.connect(self._append_reasoning)
         self._worker.content_token.connect(
             lambda chunk: self._append_stream_text_for_stage("chat", chunk, kind="content")

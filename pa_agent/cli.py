@@ -222,13 +222,22 @@ def main(argv=None) -> int:
             result = {"integrations":install_skills(args.target)}
         elif args.command == "doctor":
             from pa_agent.ai.local_harness import harness_status
-            from pa_agent.config.paths import DATA_ROOT, PROMPT_DIR
+            from pa_agent.config.paths import DATA_ROOT, PROMPT_DIR, SETTINGS_JSON_PATH
+            from pa_agent.config.settings import load_settings
+            settings = load_settings()
             result = {"harnesses":harness_status(), "data_dir":str(DATA_ROOT),
-                      "prompt_files":len(list(PROMPT_DIR.glob("*.txt")))}
+                      "prompt_files":len(list(PROMPT_DIR.glob("*.txt"))),
+                      "settings_path":str(SETTINGS_JSON_PATH),
+                      "analysis_profile":{
+                          "bars":settings.general.analysis_bar_count,
+                          "source":settings.general.last_data_source,
+                          "symbol":settings.general.last_symbol,
+                          "timeframe":settings.general.last_timeframe,
+                          "backend":settings.provider.backend,
+                      }}
             if args.check:
                 from pa_agent.ai.local_harness import LocalHarnessClient
-                from pa_agent.config.settings import load_settings
-                provider = load_settings().provider
+                provider = settings.provider
                 checks = []
                 for backend in (["codex","workbuddy","hermes"] if args.check == "all" else [args.check]):
                     selected = provider.model_copy(deep=True)

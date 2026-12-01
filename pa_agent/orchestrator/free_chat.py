@@ -92,7 +92,8 @@ class FreeChatSession:
     kline_snapshot_fn:
         Optional callable that returns the latest closed K-line data as a
         text table string.  Called on each ``send()`` so the AI always
-        sees the most recent market data.
+        sees the most recent market data. Runs on the calling thread;
+        GUI callers instead pass a captured ``kline_snapshot`` to ``send``.
     """
 
     #: When True, ``reasoning_content`` is preserved in assistant messages
@@ -560,8 +561,13 @@ class FreeChatSession:
         on_reasoning_token: "Callable[[str], None] | None" = None,
         on_content_token: "Callable[[str], None] | None" = None,
         on_progress: "Callable[[str], None] | None" = None,
+        *,
+        kline_snapshot: str | None = None,
     ) -> AIReply:
         """Send *user_text* to the AI and return the reply.
+
+        ``kline_snapshot`` supplies an already captured snapshot for this turn.
+        An explicit empty string skips the legacy snapshot callback as well.
 
         Steps
         -----
@@ -610,17 +616,18 @@ class FreeChatSession:
 
         # New user message — prepend latest K-line snapshot if available
         user_content = user_text
-        if self._kline_snapshot_fn is not None:
+        kline_table = kline_snapshot
+        if kline_table is None and self._kline_snapshot_fn is not None:
             try:
                 kline_table = self._kline_snapshot_fn()
-                if kline_table:
-                    user_content = (
-                        "## 当前图表K线数据（发送追问时已刷新并冻结图表，与屏幕一致）\n\n"
-                        f"{kline_table}\n\n"
-                        f"---\n\n{user_text}"
-                    )
             except Exception as exc:  # noqa: BLE001
                 logger.warning("kline_snapshot_fn failed: %s", exc)
+        if kline_table:
+            user_content = (
+                "## 当前图表K线数据（发送追问时已冻结图表，与屏幕一致）\n\n"
+                f"{kline_table}\n\n"
+                f"---\n\n{user_text}"
+            )
 
         history_for_api.append({"role": "user", "content": user_content})
 

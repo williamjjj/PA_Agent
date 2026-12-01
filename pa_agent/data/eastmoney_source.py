@@ -91,6 +91,16 @@ _KLINE_BUDGET_S = 8.0
 #: Baostock 只作最后兜底，且同样限时（实测 94s，不能让它无限拖）。
 _BAOSTOCK_BUDGET_S = 25.0
 
+# A timed-out caller cannot cancel a running HTTP/TCP call. Keep its slot until
+# it actually exits, so later refreshes do not accumulate waiting threads. Use
+# fixed provider groups rather than per-symbol slots; fallbacks stay independent.
+_budget_call_slots = {
+    "eastmoney_quote": threading.Lock(),
+    "eastmoney_history": threading.Lock(),
+    "tencent_history": threading.Lock(),
+    "baostock_history": threading.Lock(),
+}
+
 
 def _quote_cooling_down() -> bool:
     return time.monotonic() < _quote_down_until
@@ -107,8 +117,13 @@ def _mark_quote_down(reason: str) -> None:
     _quote_down_until = time.monotonic() + _QUOTE_COOLDOWN_S
 
 
-def _call_within_budget(fn: Any, budget_s: float) -> tuple[bool, Any]:
-    """在守护线程里调用 *fn*；超预算返回 ``(False, None)``，不阻塞调用方。"""
+def _call_within_budget(
+    fn: Any, budget_s: float, *, request_group: str = "eastmoney_quote"
+) -> tuple[bool, Any]:
+    """Return ``(False, None)`` on timeout or while this provider is still busy."""
+    slot = _budget_call_slots[request_group]
+    if not slot.acquire(blocking=False):
+        return False, None
     box: dict[str, Any] = {}
 
     def _run() -> None:
@@ -116,9 +131,15 @@ def _call_within_budget(fn: Any, budget_s: float) -> tuple[bool, Any]:
             box["value"] = fn()
         except Exception as exc:  # noqa: BLE001
             box["error"] = exc
+        finally:
+            slot.release()
 
     worker = threading.Thread(target=_run, daemon=True, name="pa-em-quote")
-    worker.start()
+    try:
+        worker.start()
+    except Exception:
+        slot.release()
+        raise
     worker.join(budget_s)
     if worker.is_alive():
         return False, None
@@ -360,6 +381,7 @@ class EastMoneySource(DataSource):
         ok, rows_bs = _call_within_budget(
             lambda: fetch_minute_history_baostock(symbol, timeframe, max(want, 1)),
             _BAOSTOCK_BUDGET_S,
+            request_group="baostock_history",
         )
         if not ok:
             logger.info("Baostock %s 分钟线超预算（%.0fs），放弃", timeframe, _BAOSTOCK_BUDGET_S)
@@ -374,6 +396,7 @@ class EastMoneySource(DataSource):
         ok, raw = _call_within_budget(
             lambda: tencent_minute(symbol, period=period, start_date="", end_date=""),
             _KLINE_BUDGET_S,
+            request_group="tencent_history",
         )
         if not ok or not raw:
             return []
@@ -400,6 +423,7 @@ class EastMoneySource(DataSource):
                 is_index=idx,
             ),
             _KLINE_BUDGET_S,
+            request_group="eastmoney_history",
         )
         if not ok:
             logger.info("东方财富 %s 分钟线超预算（%.0fs）", period, _KLINE_BUDGET_S)
@@ -453,6 +477,7 @@ class EastMoneySource(DataSource):
                 symbol, timeframe=timeframe, count=want, adjust=adjust
             ),
             _KLINE_BUDGET_S,
+            request_group="tencent_history",
         )
         if not ok:
             logger.info("腾讯 K 线超预算（%.0fs），改用东方财富", _KLINE_BUDGET_S)
@@ -477,6 +502,7 @@ class EastMoneySource(DataSource):
             ok, raw = _call_within_budget(
                 lambda: fetch_index_daily(idx, start_date=start, end_date=end),
                 _KLINE_BUDGET_S,
+                request_group="eastmoney_history",
             )
             if not ok or not raw:
                 return []
@@ -489,6 +515,7 @@ class EastMoneySource(DataSource):
                     code, timeframe=timeframe, n=want, adjust=adjust
                 ),
                 _KLINE_BUDGET_S,
+                request_group="eastmoney_history",
             )
             if not ok or not raw:
                 return []
@@ -497,6 +524,7 @@ class EastMoneySource(DataSource):
         ok, raw = _call_within_budget(
             lambda: fetch_stock_daily(code, start_date=start, end_date=end, adjust=adjust),
             _KLINE_BUDGET_S,
+            request_group="eastmoney_history",
         )
         if not ok:
             logger.info("东方财富 K 线超预算（%.0fs）", _KLINE_BUDGET_S)
@@ -510,6 +538,7 @@ class EastMoneySource(DataSource):
         ok, rows = _call_within_budget(
             lambda: fetch_daily_history_baostock(symbol, want),
             _BAOSTOCK_BUDGET_S,
+            request_group="baostock_history",
         )
         if not ok:
             logger.info("Baostock 日线超预算（%.0fs），放弃", _BAOSTOCK_BUDGET_S)

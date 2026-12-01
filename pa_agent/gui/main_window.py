@@ -1610,8 +1610,8 @@ class MainWindow(QMainWindow):
         """Closed-bar count for AI analysis and chart fetch (from settings)."""
         settings = getattr(self._ctx, "settings", None)
         if settings is None:
-            return 100
-        return int(getattr(settings.general, "analysis_bar_count", 100))
+            return 3000
+        return int(getattr(settings.general, "analysis_bar_count", 3000))
 
     def _on_status_update(self, text: str) -> None:
         """Update the status bar with subscription / analysis / data-delay text."""
@@ -1840,57 +1840,59 @@ class MainWindow(QMainWindow):
             logger.debug("Chart frame pull failed: %s", exc)
             return None
 
-    def snapshot_klines_for_followup(self) -> str:
-        """Refresh chart once, freeze updates, return K-line table matching the chart."""
-        import time as _time
+    def _snapshot_frame_for_followup(self) -> Any:
+        """Freeze the latest cached closed bars on the GUI thread, without network IO."""
+        from dataclasses import replace
 
-        from pa_agent.ai.prompt_assembler import PromptAssembler
+        from pa_agent.data.base import IndicatorBundle
+        from pa_agent.data.snapshot import frame_is_pure_closed, frames_equal_for_chart
 
-        data_source = getattr(self._ctx, "data_source", None)
         chart = getattr(self, "_chart_widget", None)
-        display_frame = None
+        current = chart.displayed_frame() if chart is not None else None
+        bar_count = self._analysis_bar_count()
         export_frame = None
         if getattr(self._ctx, "data_source", None) and getattr(
             self._ctx.data_source, "_connected", False
         ):
             try:
-                bars = self._bars_for_analysis_submit(self._analysis_bar_count())
+                bars = self._bars_for_analysis_submit(bar_count)
                 if bars:
-                    display_frame = self._build_chart_frame_from_bars(
-                        bars, include_forming=True
-                    )
                     export_frame = self._build_chart_frame_from_bars(
                         bars, include_forming=False
                     )
             except Exception as exc:  # noqa: BLE001
                 logger.debug("Followup chart pull failed: %s", exc)
 
-        if display_frame is not None and chart is not None:
-            from pa_agent.data.snapshot import frame_is_pure_closed, frames_equal_for_chart
+        if export_frame is None and current is not None:
+            if (current.symbol != self._symbol_combo.currentText().strip()
+                    or current.timeframe != self._tf_combo.currentText()):
+                raise ValueError("当前图表与所选品种或周期不一致，请先获取数据后重试")
+            if len(current.bars) == bar_count and frame_is_pure_closed(current):
+                export_frame = current
+            else:
+                export_frame = self._build_chart_frame_from_bars(
+                    list(current.bars), include_forming=False
+                )
+                if export_frame is not None:
+                    # Keep the chart's warmed indicators aligned when removing
+                    # the forming bar; the display no longer has its warm-up tail.
+                    first_ts = export_frame.bars[0].ts_open
+                    start = next(i for i, bar in enumerate(current.bars) if bar.ts_open == first_ts)
+                    export_frame = replace(export_frame, indicators=IndicatorBundle(
+                        current.indicators.ema20[start:start + bar_count],
+                        current.indicators.atr14[start:start + bar_count],
+                    ))
 
-            current = chart.displayed_frame()
-            if not (
-                export_frame is not None
-                and current is not None
-                and frame_is_pure_closed(current)
-                and frames_equal_for_chart(current, export_frame)
-            ):
-                chart.set_frame_now(export_frame or display_frame)
-            self._last_refresh_ts = _time.monotonic()
-        elif chart is not None:
-            display_frame = chart.displayed_frame()
-            export_frame = display_frame
+        if export_frame is None or len(export_frame.bars) != bar_count:
+            raise ValueError(f"追问需要 {bar_count} 根已收盘K线，当前数据不足，请先获取数据后重试")
+        if chart is not None and (current is None or not frames_equal_for_chart(current, export_frame)):
+            chart.set_frame_now(export_frame)
 
         self._set_chart_refresh_paused(True)
         self._update_refresh_elapsed()
         if getattr(self, "_status_bar", None) is not None:
-            self._status_bar.showMessage("追问：已刷新并冻结图表，K线与屏幕一致")
-
-        if export_frame is None:
-            export_frame = display_frame
-        if export_frame is None:
-            return ""
-        return PromptAssembler._render_kline_table(export_frame)
+            self._status_bar.showMessage(f"追问：已冻结 {bar_count} 根已收盘K线，K线与屏幕一致")
+        return export_frame
 
     def _update_refresh_elapsed(self) -> None:
         """Update the 'distance from last refresh' label every second."""
@@ -4152,9 +4154,6 @@ class MainWindow(QMainWindow):
                 settings = getattr(self._ctx, "settings", None)
 
                 if all(x is not None for x in [client, assembler, pending_writer, ledger]):
-                    # Build a snapshot function that returns the latest closed K-line data
-                    kline_snapshot_fn = self._make_kline_snapshot_fn()
-
                     session = FreeChatSession(
                         base_record=record,
                         client=client,
@@ -4162,10 +4161,12 @@ class MainWindow(QMainWindow):
                         pending_writer=pending_writer,
                         ledger=ledger,
                         settings=settings,
-                        kline_snapshot_fn=kline_snapshot_fn,
                     )
                     chat_cancel_token = _CancelToken()
-                    panel.set_session(session, chat_cancel_token)
+                    panel.set_session(
+                        session, chat_cancel_token,
+                        snapshot_provider=self._snapshot_frame_for_followup,
+                    )
                     logger.info("FreeChatSession created for record %s", getattr(record.meta, "timestamp_local_iso", "?"))
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Failed to create FreeChatSession: %s", exc)
@@ -4777,14 +4778,6 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # noqa: BLE001
             logger.warning("Snapshot failed: %s", exc)
             return None
-
-    def _make_kline_snapshot_fn(self) -> Any:
-        """Return a callable that refreshes/freeze chart then exports its K-line table."""
-
-        def _snapshot() -> str:
-            return self.snapshot_klines_for_followup()
-
-        return _snapshot
 
     def _build_orchestrator(self) -> Any:
         """Build a TwoStageOrchestrator from ctx components, or return None."""
