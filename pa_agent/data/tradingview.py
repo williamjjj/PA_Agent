@@ -17,7 +17,7 @@ from pa_agent.data.market_defaults import (
     resolve_tv_fetch_pair,
     tv_auto_probe_plan,
 )
-from pa_agent.data.tv_symbol_lookup import TvSymbolNotFoundError, is_tv_name_input
+from pa_agent.data.tv_symbol_lookup import TvSymbolNotFoundError
 from pa_agent.data.tradingview_errors import format_tradingview_fetch_error
 
 logger = logging.getLogger(__name__)
@@ -436,10 +436,8 @@ class TradingViewSource(DataSource):
                 # Use the same absolute-time/session check as analysis snapshots.
                 # A modulo countdown repeats after close and incorrectly leaves
                 # the final candle unclosed throughout an exchange's downtime.
-                from pa_agent.data.bar_close_wait import is_bar_still_forming
-
-                still_forming = is_bar_still_forming(
-                    bar, self._timeframe, symbol=user_symbol
+                still_forming = _head_bar_still_forming(
+                    bar, self._timeframe, symbol=user_symbol, exchange=exchange
                 )
                 bar = KlineBar(
                     seq=bar.seq,
@@ -456,6 +454,29 @@ class TradingViewSource(DataSource):
                 break
 
         return bars
+
+
+def _head_bar_still_forming(bar: KlineBar, timeframe: str, *, symbol: str, exchange: str) -> bool:
+    """Recognize regular US equity daily closes without changing other markets.
+
+    tvDatafeed requests regular sessions, not extended hours. NASDAQ/NYSE core
+    sessions end at 16:00 America/New_York (DST-aware), rather than 24 hours
+    after the candle opens. Early-close dates remain conservatively forming
+    until 16:00; no holiday/half-day calendar is inferred here.
+    Sources: nasdaq.com/market-activity; nyse.com/trade/trading-information.
+    """
+    venue = symbol.split(":", 1)[0] if ":" in symbol else exchange
+    if timeframe == "1d" and venue.upper() in {"NASDAQ", "NYSE"}:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        opened = datetime.fromtimestamp(bar.ts_open / 1000, ZoneInfo("America/New_York"))
+        closed_at = opened.replace(hour=16, minute=0, second=0, microsecond=0)
+        return time.time() < closed_at.timestamp()
+
+    from pa_agent.data.bar_close_wait import is_bar_still_forming
+
+    return is_bar_still_forming(bar, timeframe, symbol=symbol)
 
 
 def _row_ts_ms(row) -> int:

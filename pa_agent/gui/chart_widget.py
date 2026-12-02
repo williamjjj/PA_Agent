@@ -8,11 +8,13 @@ Tasks 14.2 + 14.5:
 from __future__ import annotations
 
 import math
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pyqtgraph as pg
-from PyQt6.QtCore import QEvent, Qt, QTimer
+from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QFontMetricsF
 
 from pa_agent.gui.widgets.candle_series_item import CandleSeriesItem
 from pa_agent.gui.widgets.overlay_lines import OverlayLines
@@ -30,10 +32,66 @@ _NO_ORDER_TEXT = "不下单"
 _X_MARGIN_BARS = 0.65
 _Y_PADDING_RATIO = 0.07
 _Y_TOP_EXTRA_RATIO = 0.04
-_FIT_VISIBLE_BARS = 20
+_FIT_VISIBLE_BARS = 120
 _AXIS_RESIZE_MIN_WIDTH = 40
 _AXIS_RESIZE_EDGE_PX = 8
 _MAX_VISIBLE_LABELS = 150
+
+
+class CandleTimeAxis(pg.AxisItem):
+    """Map compressed trading-bar positions to actual local timestamps."""
+
+    def __init__(self, orientation="bottom"):
+        super().__init__(orientation=orientation)
+        self.timestamps = np.array([], dtype=float)
+        self.compact = False
+        self.setStyle(tickTextOffset=7, maxTickLevel=0, maxTextLevel=0)
+
+    def set_frame(self, frame):
+        self.timestamps = np.array([bar.ts_open for bar in reversed(frame.bars)], dtype=float)
+        self.picture = None
+        self.update()
+
+    def tickValues(self, minVal, maxVal, size):
+        """Budget actual timestamp labels in pixels, not nominal candle units."""
+        if size <= 0 or maxVal <= minVal:
+            return []
+        metrics = QFontMetricsF(self.style.get("tickFont") or self.font())
+        daily = len(self.timestamps) > 1 and np.median(np.diff(self.timestamps)) >= 43_200_000
+        sample = "12/31 23:59" if self.compact and not daily else "12/31"
+        text_width = metrics.horizontalAdvance(sample)
+        count = max(1, min(10, int(size / (text_width + 18))))
+        span = maxVal - minVal
+        if count == 1:
+            return [(max(1, math.ceil(span)), [round((minVal + maxVal) / 2)])]
+        step = max(1, math.ceil(span / count))
+        edge = span * (text_width / 2 + 4) / size
+        first = math.ceil((minVal + edge) / step) * step
+        values = list(range(first, math.floor(maxVal - edge) + 1, step))
+        return [(step, values)]
+
+    def tickStrings(self, values, scale, spacing):
+        labels = []
+        used = set()
+        previous_date = None
+        daily = len(self.timestamps) > 1 and np.median(np.diff(self.timestamps)) >= 43_200_000
+        for value in values:
+            index = int(round(value))
+            if index < 0 or index >= len(self.timestamps) or index in used:
+                labels.append("")
+                continue
+            used.add(index)
+            stamp = self.timestamps[index]
+            if stamp < 100_000_000_000:
+                stamp *= 1000
+            date = datetime.fromtimestamp(stamp / 1000)
+            if self.compact:
+                pattern = "%m/%d" if daily else ("%m/%d %H:%M" if date.date() != previous_date else "%H:%M")
+                labels.append(date.strftime(pattern))
+            else:
+                labels.append(date.strftime("%m/%d\n%H:%M"))
+            previous_date = date.date()
+        return labels
 
 
 class ChartWidget(pg.PlotWidget):
@@ -45,13 +103,24 @@ class ChartWidget(pg.PlotWidget):
         Optional Qt parent widget.
     """
 
+    frame_rendered = pyqtSignal(object)
+    frame_cleared = pyqtSignal()
+    cursor_changed = pyqtSignal(int, object)
+
     def __init__(self, parent=None) -> None:
-        super().__init__(parent=parent)
+        self._time_axis = CandleTimeAxis()
+        super().__init__(parent=parent, axisItems={"bottom": self._time_axis})
 
         # Configure plot appearance
-        self.setBackground("#0d1117")
-        self.showGrid(x=False, y=True, alpha=0.3)
-        self.getPlotItem().setLabel("left", "Price")
+        self.setBackground("#101318")
+        self.showGrid(x=True, y=True, alpha=0.12)
+        self.getPlotItem().getAxis("left").setWidth(65)
+        self.getPlotItem().hideButtons()
+        for axis_name in ("left", "bottom"):
+            axis = self.getPlotItem().getAxis(axis_name)
+            axis.setTextPen("#9caabd")
+            axis.setPen("#242c38")
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         # Internal state
         self._latest_frame: KlineFrame | None = None
@@ -68,6 +137,29 @@ class ChartWidget(pg.PlotWidget):
         self._seq_label_font_pt: int = 11
         self._fit_on_next_render: bool = False
         self._first_frame_fitted: bool = False
+        self._show_sequence_labels = False
+        self._show_ema20 = True
+        self._indicator_lines: dict[str, pg.PlotDataItem] = {}
+        self._indicator_values: dict[str, np.ndarray] = {}
+        self._drawings: list = []
+        self._crosshair_enabled = True
+        self._last_cursor_y = None
+
+        self._crosshair_x = pg.InfiniteLine(angle=90, movable=False,
+            pen=pg.mkPen("#657286", width=1, style=Qt.PenStyle.DashLine))
+        self._crosshair_y = pg.InfiniteLine(angle=0, movable=False,
+            pen=pg.mkPen("#657286", width=1, style=Qt.PenStyle.DashLine))
+        for item in (self._crosshair_x, self._crosshair_y):
+            item.setZValue(50)
+            self.addItem(item, ignoreBounds=True)
+            item.hide()
+        self._last_price_line = pg.InfiniteLine(angle=0, movable=False,
+            pen=pg.mkPen("#9caabd", width=1, style=Qt.PenStyle.DotLine),
+            label="{value:.6g}", labelOpts={"position": .98, "anchors": [(1, 0), (1, 1)],
+                                           "color": "#e6edf5", "fill": "#181d26"})
+        self.addItem(self._last_price_line, ignoreBounds=True)
+        self._last_price_line.hide()
+        self._mouse_proxy = pg.SignalProxy(self.scene().sigMouseMoved, rateLimit=30, slot=self._on_mouse_move)
 
         # Price-axis resize state
         self._axis_resizing: bool = False
@@ -85,6 +177,143 @@ class ChartWidget(pg.PlotWidget):
         self._timer.start()
 
     # ── Public API ────────────────────────────────────────────────────────────
+
+    def set_sequence_labels_visible(self, visible: bool) -> None:
+        self._show_sequence_labels = bool(visible)
+        self._sync_visible_labels()
+
+    def set_ema20_visible(self, visible: bool) -> None:
+        self._show_ema20 = bool(visible)
+        if self._ema_line is not None:
+            self._ema_line.setVisible(self._show_ema20)
+
+    def set_indicator_lines(self, series: dict[str, tuple[np.ndarray, str]]) -> None:
+        """Reuse a bounded line object for each selected overlay."""
+        self._indicator_values = {key: values for key, (values, _color) in series.items()}
+        for key in list(self._indicator_lines):
+            if key not in series:
+                self.removeItem(self._indicator_lines.pop(key))
+        for key, (values, color) in series.items():
+            if key not in self._indicator_lines:
+                self._indicator_lines[key] = pg.PlotDataItem(connect="finite")
+                self.addItem(self._indicator_lines[key])
+            item = self._indicator_lines[key]
+            item.setPen(pg.mkPen(color, width=1.25))
+            item.setData(np.arange(len(values)), values, connect="finite")
+            item.show()
+
+    def set_crosshair_enabled(self, enabled: bool) -> None:
+        self._crosshair_enabled = bool(enabled)
+        if not enabled:
+            self._crosshair_x.hide()
+            self._crosshair_y.hide()
+
+    def _on_mouse_move(self, event) -> None:
+        if not self._crosshair_enabled or not self.isVisible() or self._latest_frame is None:
+            return
+        point = event[0]
+        view = self.getViewBox()
+        if not view.sceneBoundingRect().contains(point):
+            self._crosshair_x.hide()
+            self._crosshair_y.hide()
+            return
+        position = view.mapSceneToView(point)
+        count = len(self._latest_frame.bars)
+        if not count:
+            return
+        index = max(0, min(count - 1, int(round(position.x()))))
+        self._last_cursor_y = position.y()
+        self._crosshair_x.setPos(index)
+        self._crosshair_y.setPos(position.y())
+        self._crosshair_x.show()
+        self._crosshair_y.show()
+        self.cursor_changed.emit(index, self._latest_frame.bars[count - 1 - index])
+
+    def zoom_time(self, factor: float) -> None:
+        view = self.getViewBox()
+        left, right = view.viewRange()[0]
+        midpoint = (left + right) / 2
+        span = max(8, min(10000, (right - left) * factor))
+        view.setXRange(midpoint - span / 2, midpoint + span / 2, padding=0)
+        self.fit_visible_price()
+
+    def fit_visible_price(self) -> None:
+        frame = self._latest_frame
+        if frame is None or not frame.bars:
+            return
+        count = len(frame.bars)
+        left, right = self.getViewBox().viewRange()[0]
+        first, last = max(0, int(left)), min(count - 1, math.ceil(right))
+        if first > last:
+            return
+        visible = frame.bars[count - 1 - last:count - first]
+        low, high = min(bar.low for bar in visible), max(bar.high for bar in visible)
+        for values in self._indicator_values.values():
+            chunk = values[first:last + 1]
+            finite = chunk[np.isfinite(chunk)]
+            if len(finite):
+                low, high = min(low, float(finite.min())), max(high, float(finite.max()))
+        pad = max((high - low) * .08, abs(high) * .0005, 1e-8)
+        self.getViewBox().setYRange(low - pad, high + pad, padding=0)
+
+    def go_latest(self) -> None:
+        if self._latest_frame is None:
+            return
+        left, right = self.getViewBox().viewRange()[0]
+        end = len(self._latest_frame.bars) - .35
+        self.getViewBox().setXRange(end - (right - left), end, padding=0)
+        self.fit_visible_price()
+
+    def add_horizontal_reference(self) -> None:
+        if self._latest_frame is None or not self._latest_frame.bars:
+            return
+        price = self._last_cursor_y if self._last_cursor_y is not None else self._latest_frame.bars[0].close
+        line = pg.InfiniteLine(pos=price, angle=0, movable=True,
+            pen=pg.mkPen("#f4b45f", width=1.3), hoverPen=pg.mkPen("#f6ca8f", width=2),
+            label="参考 {value:.6g}", labelOpts={"position": .2, "color": "#f4b45f"})
+        self._add_drawing(line)
+
+    def add_trend_reference(self) -> None:
+        if self._latest_frame is None:
+            return
+        (left, right), (low, high) = self.getViewBox().viewRange()
+        line = pg.LineSegmentROI([[left + (right-left)*.25, low + (high-low)*.3],
+                                  [left + (right-left)*.75, low + (high-low)*.7]],
+                                 pen=pg.mkPen("#76b5fa", width=1.5), movable=True)
+        self._add_drawing(line)
+
+    def _add_drawing(self, item) -> None:
+        if len(self._drawings) >= 20:
+            self.removeItem(self._drawings.pop(0))
+        self._drawings.append(item)
+        self.addItem(item, ignoreBounds=True)
+
+    def clear_drawings(self) -> None:
+        for item in self._drawings:
+            self.removeItem(item)
+        self._drawings.clear()
+
+    def keyPressEvent(self, event):
+        key = event.key()
+        if key in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
+            self.zoom_time(.75)
+        elif key == Qt.Key.Key_Minus:
+            self.zoom_time(1.33)
+        elif key == Qt.Key.Key_Home:
+            self.fit_view()
+        elif key == Qt.Key.Key_End:
+            self.go_latest()
+        else:
+            return super().keyPressEvent(event)
+        event.accept()
+
+    def hideEvent(self, event):
+        self._timer.stop()
+        super().hideEvent(event)
+
+    def showEvent(self, event):
+        self._timer.start()
+        super().showEvent(event)
 
     def set_seq_label_font_pt(self, point_size: int) -> None:
         """Set K-line sequence label font size and refresh the chart if needed."""
@@ -365,6 +594,16 @@ class ChartWidget(pg.PlotWidget):
         self._dirty = False
         self._fit_on_next_render = False
         self._first_frame_fitted = False
+        self.clear_drawings()
+        for line in self._indicator_lines.values():
+            line.setData([], [])
+        self._last_price_line.hide()
+        self._crosshair_x.hide()
+        self._crosshair_y.hide()
+        self._time_axis.timestamps = np.array([], dtype=float)
+        self._time_axis.picture = None
+        self._time_axis.update()
+        self.frame_cleared.emit()
 
     # ── Timer slot ────────────────────────────────────────────────────────────
 
@@ -380,6 +619,7 @@ class ChartWidget(pg.PlotWidget):
     def _render_frame(self, frame: "KlineFrame") -> None:
         """Update cached candle blocks, one EMA item, and visible labels."""
         self._candle_series.set_bars(frame.bars)
+        self._time_axis.set_frame(frame)
         bars = frame.bars
         n = len(bars)
         if n == 0:
@@ -413,12 +653,20 @@ class ChartWidget(pg.PlotWidget):
                 self.addItem(self._ema_line)
             self._ema_line.setPen(pg.mkPen(color=ema_color, width=1))
             self._ema_line.setData(x=np.array(ema_x), y=np.array(ema_y))
+            self._ema_line.setVisible(self._show_ema20)
         elif self._ema_line is not None:
             self._ema_line.setData([], [])
 
         self._sync_visible_labels()
 
         self._update_direction_marker()
+        self._last_price_line.setPos(bars[0].close)
+        self._last_price_line.setPen(pg.mkPen("#26c49a" if bars[0].close >= bars[0].open else "#ef6172",
+                                            width=1, style=Qt.PenStyle.DotLine))
+        self._last_price_line.show()
+        # InfLineLabel skips its position callback while hidden on first load.
+        self._last_price_line.label.setText(f"{bars[0].close:.6g}")
+        self.frame_rendered.emit(frame)
 
         if self._fit_on_next_render:
             self._fit_on_next_render = False
@@ -436,6 +684,8 @@ class ChartWidget(pg.PlotWidget):
                       if bars[n - 1 - x].seq > 0 and bars[n - 1 - x].seq % 2 == 1]
         stride = max(1, math.ceil(len(candidates) / _MAX_VISIBLE_LABELS))
         desired = dict(candidates[::stride])
+        if not self._show_sequence_labels:
+            desired = {}
         for x in list(self._labels_by_x):
             if x not in desired:
                 self.removeItem(self._labels_by_x.pop(x))

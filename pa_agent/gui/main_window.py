@@ -20,7 +20,6 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizePolicy,
-    QSpinBox,
     QSplitter,
     QStatusBar,
     QVBoxLayout,
@@ -363,7 +362,24 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001
             pass
 
-        self._central = self._build_workbench()
+        from pa_agent.gui.workbench_navigation import WorkbenchNavigation
+
+        self._central = QWidget()
+        shell = QHBoxLayout(self._central)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
+        self._navigation = WorkbenchNavigation([
+            ("chart", "行情图表", lambda: self._chart_widget.setFocus()),
+            ("research", "AlphaGPT", self._open_quant_dialog),
+            ("news", "资讯 / MCP", self._open_information_dialog),
+            ("review", "增量复盘", self._open_review_dialog),
+            ("export", "导出分析", self._open_analysis_export),
+            ("source", "数据源", self._open_data_sources_dialog),
+            ("model", "模型设置", self._open_ai_model_settings_dialog),
+            ("settings", "通用设置", self._open_general_settings_dialog),
+        ])
+        shell.addWidget(self._navigation)
+        shell.addWidget(self._build_workbench(), 1)
         self.setCentralWidget(self._central)
 
         # ── Status bar ────────────────────────────────────────────────────────
@@ -385,39 +401,43 @@ class MainWindow(QMainWindow):
         if sys.platform == "darwin":
             menu_bar.setNativeMenuBar(False)
 
-        # 1. AI 模型设置 — 点击直接弹对话框（无下拉）
+        file_menu = menu_bar.addMenu("文件")
+        research_menu = menu_bar.addMenu("研究")
+        settings_menu = menu_bar.addMenu("设置")
+
+        # All existing actions remain accessible in the native menu and rail.
         _ai_model_action = QAction("AI 模型设置", self)
         _ai_model_action.triggered.connect(self._open_ai_model_settings_dialog)
-        menu_bar.addAction(_ai_model_action)
+        settings_menu.addAction(_ai_model_action)
 
         # 2. 飞书发送通知设置 — 点击直接弹对话框（无下拉）
         _feishu_action = QAction("飞书发送通知设置", self)
         _feishu_action.triggered.connect(self._open_feishu_settings_dialog)
-        menu_bar.addAction(_feishu_action)
+        settings_menu.addAction(_feishu_action)
 
         # 3. 其他通用设置 — 点击直接弹对话框（无下拉）
         _general_action = QAction("其他通用设置", self)
         _general_action.triggered.connect(self._open_general_settings_dialog)
-        menu_bar.addAction(_general_action)
+        settings_menu.addAction(_general_action)
 
         data_action = QAction("管理数据源", self)
         data_action.triggered.connect(self._open_data_sources_dialog)
-        menu_bar.addAction(data_action)
+        settings_menu.addAction(data_action)
         information_action = QAction("资讯与 MCP", self)
         information_action.triggered.connect(self._open_information_dialog)
-        menu_bar.addAction(information_action)
+        research_menu.addAction(information_action)
 
         export_action = QAction("导出分析", self)
         export_action.triggered.connect(self._open_analysis_export)
-        menu_bar.addAction(export_action)
+        file_menu.addAction(export_action)
 
         quant_action = QAction("AlphaGPT 量化研究", self)
         quant_action.triggered.connect(self._open_quant_dialog)
-        menu_bar.addAction(quant_action)
+        research_menu.addAction(quant_action)
 
         review_action = QAction("增量复盘", self)
         review_action.triggered.connect(self._open_review_dialog)
-        menu_bar.addAction(review_action)
+        research_menu.addAction(review_action)
 
         # 4. 演示模式 — 保留下拉菜单
         demo_menu = menu_bar.addMenu("演示模式")
@@ -504,16 +524,19 @@ class MainWindow(QMainWindow):
 
     def _build_workbench(self) -> QWidget:
         """Build chart + AI sidebar workbench."""
-        from pa_agent.gui.chart_widget import ChartWidget
+        from pa_agent.gui.chart_workspace import ChartWorkspace
 
         tab = QWidget()
         outer_layout = QVBoxLayout(tab)
-        outer_layout.setContentsMargins(8, 8, 8, 8)
-        outer_layout.setSpacing(6)
+        tab.setObjectName("tradingWorkbench")
+        outer_layout.setContentsMargins(12, 10, 12, 8)
+        outer_layout.setSpacing(8)
 
         # ── Control bar ───────────────────────────────────────────────────────
         ctrl_layout = QHBoxLayout()
         ctrl_layout.setSpacing(8)
+        analysis_controls = QHBoxLayout()
+        analysis_controls.setSpacing(10)
 
         _settings = getattr(self._ctx, "settings", None)
         _last_symbol = "000001"
@@ -559,7 +582,7 @@ class MainWindow(QMainWindow):
             self._on_data_source_combo_changed
         )
         ctrl_layout.addWidget(self._data_source_combo)
-        self._manage_data_sources_btn = QPushButton("新增 / 管理")
+        self._manage_data_sources_btn = QPushButton("管理")
         self._manage_data_sources_btn.clicked.connect(self._open_data_sources_dialog)
         ctrl_layout.addWidget(self._manage_data_sources_btn)
 
@@ -680,36 +703,34 @@ class MainWindow(QMainWindow):
         ctrl_layout.addStretch()
 
         self._fetch_data_btn = QPushButton("获取数据")
-        self._fetch_data_btn.setObjectName("primaryButton")
+        self._fetch_data_btn.setObjectName("fetchDataButton")
         self._fetch_data_btn.setMinimumWidth(90)
         self._fetch_data_btn.setToolTip("开始从当前数据源持续拉取 K 线数据并实时更新图表")
         self._fetch_data_btn.clicked.connect(self._on_fetch_data_clicked)
         ctrl_layout.addWidget(self._fetch_data_btn)
 
-        self._wait_close_checkbox = QCheckBox("等待最新K线收盘后再提交分析")
+        self._wait_close_checkbox = QCheckBox("收盘后分析")
         self._wait_close_checkbox.setObjectName("waitCloseCheckbox")
         self._wait_close_checkbox.setChecked(False)
         self._wait_close_checkbox.setToolTip(
             "勾选后，点击提交分析将先等待当前未收盘K线走完，再抓取数据并开始分析"
         )
         self._wait_close_checkbox.stateChanged.connect(self._on_wait_close_checkbox_changed)
-        ctrl_layout.addWidget(self._wait_close_checkbox)
+        analysis_controls.addWidget(self._wait_close_checkbox)
 
         self._wait_close_countdown_label = QLabel("")
         self._wait_close_countdown_label.setObjectName("mutedLabel")
-        self._wait_close_countdown_label.setMinimumWidth(100)
-        ctrl_layout.addWidget(self._wait_close_countdown_label)
+        self._wait_close_countdown_label.setMinimumWidth(0)
+        analysis_controls.addWidget(self._wait_close_countdown_label)
 
         self._submit_btn = QPushButton("提交分析")
         self._submit_btn.setObjectName("primaryButton")
         self._submit_btn.setMinimumWidth(100)
         self._submit_btn.clicked.connect(self._on_submit_analysis)
-        ctrl_layout.addWidget(self._submit_btn)
 
         self._cancel_task_btn = QPushButton("取消任务")
         self._cancel_task_btn.setEnabled(False)
         self._cancel_task_btn.clicked.connect(self._on_cancel_task)
-        ctrl_layout.addWidget(self._cancel_task_btn)
 
         # Incremental button is kept for programmatic use but hidden from the
         # toolbar — the submit button's label changes to "增量分析" automatically
@@ -731,13 +752,13 @@ class MainWindow(QMainWindow):
 
         # 持续跟踪分析勾选框：勾选后有新K线收盘时自动开始新一轮分析
         # 每次启动强制为未勾选，避免程序启动时立即自动拉取数据
-        self._keep_analysis_checkbox = QCheckBox("持续跟踪分析")
+        self._keep_analysis_checkbox = QCheckBox("持续分析")
         self._keep_analysis_checkbox.setChecked(False)
         self._keep_analysis_checkbox.setToolTip(
             "勾选后，每当有新的K线收盘时自动开始新一轮分析"
         )
         self._keep_analysis_checkbox.stateChanged.connect(self._on_keep_analysis_checkbox_changed)
-        ctrl_layout.addWidget(self._keep_analysis_checkbox)
+        analysis_controls.addWidget(self._keep_analysis_checkbox)
 
         # Reset persisted keep_analysis flag so future restarts also start unchecked
         if _settings is not None:
@@ -746,30 +767,35 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001
                 pass
 
-        self._resume_chart_btn = QPushButton("图表实时更新")
+        self._resume_chart_btn = QPushButton("恢复实时")
         self._resume_chart_btn.setEnabled(False)
         self._resume_chart_btn.setToolTip(
             "恢复 K 线实时刷新；最右侧未收盘 K 线为浅色空心 K 线，不参与 AI 分析"
         )
         self._resume_chart_btn.clicked.connect(self._on_resume_chart_refresh)
-        ctrl_layout.addWidget(self._resume_chart_btn)
+        analysis_controls.addWidget(self._resume_chart_btn)
 
-        self._fit_chart_btn = QPushButton("恢复图表")
+        self._fit_chart_btn = QPushButton("回到最新")
         self._fit_chart_btn.setToolTip(
             "自动调整图表缩放，将 K 线和价格线适配到可视区域"
         )
         self._fit_chart_btn.clicked.connect(self._on_fit_chart)
-        ctrl_layout.addWidget(self._fit_chart_btn)
+        analysis_controls.addWidget(self._fit_chart_btn)
 
         self._decision_badge = QLabel("")
         self._decision_badge.setObjectName("mutedLabel")
-        ctrl_layout.addWidget(self._decision_badge)
+        analysis_controls.addWidget(self._decision_badge)
 
         self._ai_mode_label = QLabel("")
         self._ai_mode_label.setObjectName("mutedLabel")
-        ctrl_layout.addWidget(self._ai_mode_label)
+        self._ai_mode_label.setWordWrap(True)
+        self._ai_mode_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
 
         outer_layout.addLayout(ctrl_layout)
+        analysis_controls.addStretch(1)
+        analysis_controls.addWidget(self._cancel_task_btn)
+        analysis_controls.addWidget(self._submit_btn)
+        outer_layout.addLayout(analysis_controls)
 
         self._api_key_alert_label = QLabel(
             "请点击左上角「AI 模型」，选择已登录的本地 agent，或配置 API 接口。"
@@ -789,7 +815,6 @@ class MainWindow(QMainWindow):
         self._disclaimer_label.setStyleSheet(
             "color: #8b949e; font-size: 11px; padding: 2px 0;"
         )
-        outer_layout.addWidget(self._disclaimer_label)
 
         status_row = QHBoxLayout()
         self._task_progress_label = QLabel("")
@@ -816,26 +841,43 @@ class MainWindow(QMainWindow):
         # ── FlowBar: 5-step analysis progress indicator ───────────────────────
         from pa_agent.gui.widgets.flow_bar import FlowBar
         self._flow_bar = FlowBar()
-        self._flow_bar.setFixedHeight(52)
-        self._flow_bar.setStyleSheet(
-            "background-color: #161b22; border-bottom: 1px solid #30363d;"
-        )
-        outer_layout.addWidget(self._flow_bar)
+        self._flow_bar.setFixedHeight(36)
 
         workbench = QSplitter(Qt.Orientation.Horizontal)
+        workbench.setChildrenCollapsible(False)
+        self._workbench_splitter = workbench
 
-        self._chart_widget = ChartWidget()
+        self._chart_workspace = ChartWorkspace()
+        self._chart_widget = self._chart_workspace.primary_chart
+        if _settings is not None:
+            self._chart_workspace.restore_preferences(_settings.general.chart_preferences)
+        self._chart_workspace.preferences_changed.connect(self._save_chart_preferences)
+        self._chart_workspace.request_data.connect(self._on_fetch_data_clicked)
         self._chart_widget.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
         )
         self._apply_chart_display_settings()
-        workbench.addWidget(self._chart_widget)
+        workbench.addWidget(self._chart_workspace)
 
-        self._ai_sidebar.setMinimumWidth(400)
-        workbench.addWidget(self._ai_sidebar)
+        inspector = QWidget()
+        inspector.setObjectName("analysisInspector")
+        inspector.setMinimumWidth(320)
+        inspector_layout = QVBoxLayout(inspector)
+        inspector_layout.setContentsMargins(12, 10, 0, 0)
+        inspector_layout.setSpacing(8)
+        inspector_title = QLabel("AI 分析")
+        inspector_title.setObjectName("toolbarTitle")
+        inspector_layout.addWidget(inspector_title)
+        inspector_layout.addWidget(self._ai_mode_label)
+        inspector_layout.addWidget(self._flow_bar)
+        self._ai_sidebar.setMinimumWidth(300)
+        inspector_layout.addWidget(self._ai_sidebar, 1)
+        inspector_layout.addWidget(self._disclaimer_label)
+        workbench.addWidget(inspector)
 
         workbench.setStretchFactor(0, 3)
-        workbench.setStretchFactor(1, 2)
+        workbench.setStretchFactor(1, 1)
+        workbench.setSizes([1000, 380])
 
         # ── SummaryStrip: 5-metric card strip above workbench ─────────────────
         from pa_agent.gui.widgets.summary_strip import SummaryStrip
@@ -866,6 +908,32 @@ class MainWindow(QMainWindow):
 
         return tab
 
+    def _save_chart_preferences(self, preferences: dict) -> None:
+        settings = getattr(self._ctx, "settings", None)
+        if settings is None:
+            return
+        from pa_agent.config.paths import SETTINGS_JSON_PATH
+        from pa_agent.config.settings import save_settings
+
+        settings.general.chart_preferences = preferences
+        save_settings(settings, SETTINGS_JSON_PATH)
+
+    def _sync_chart_workspace_context(self) -> bool:
+        workspace = getattr(self, "_chart_workspace", None)
+        settings = getattr(self._ctx, "settings", None)
+        if workspace is None or settings is None:
+            return False
+        identity = (*self._history_identity(), settings.general.analysis_bar_count)
+        changed = identity != getattr(self, "_comparison_context", None)
+        workspace.request_context(
+            self._current_data_source_kind(), settings,
+            self._symbol_combo.currentText().strip(), self._tf_combo.currentText(),
+            self._tv_exchange_text(), settings.general.analysis_bar_count,
+            primary_source=getattr(self._ctx, "data_source", None),
+        )
+        self._comparison_context = identity
+        return changed
+
     def _connect_event_bus(self) -> None:
         """Wire EventBus signals to status bar and tab slots (if bus is ready)."""
         self.probe_status.connect(self._on_status_update)
@@ -893,6 +961,8 @@ class MainWindow(QMainWindow):
 
         from pa_agent.data.refresh_loop import RefreshLoop
         from pa_agent.util.threading import CancelToken
+
+        self._sync_chart_workspace_context()
 
         settings = getattr(self._ctx, "settings", None)
         interval_ms = 1000
@@ -1647,6 +1717,11 @@ class MainWindow(QMainWindow):
         label = getattr(self, "_history_window_label", None)
         if label is None:
             return
+        if getattr(self, "_demo_mode", False):
+            count = getattr(self, "_demo_snapshot_bar_count", 0)
+            label.setText(f"历史回放 · {count} 根已收盘 K 线")
+            label.setStyleSheet("")
+            return
         window = self._current_history_window()
         settings = getattr(self._ctx, "settings", None)
         target = settings.general.analysis_bar_count if settings else 3000
@@ -1762,7 +1837,11 @@ class MainWindow(QMainWindow):
         self._stop_refresh_loop()
         self._keep_analysis_last_closed_ts = None
         self._set_chart_refresh_paused(False)
+        previous_comparison_context = getattr(self, "_comparison_context", None)
         self._start_refresh_loop()
+        workspace = getattr(self, "_chart_workspace", None)
+        if workspace is not None and previous_comparison_context == getattr(self, "_comparison_context", None):
+            workspace.refresh_comparisons()
 
     def _ensure_refresh_loop_running(self) -> None:
         """Start data fetch automatically if RefreshLoop is not already running.
@@ -2014,6 +2093,9 @@ class MainWindow(QMainWindow):
             self._task_progress_label.clear()
 
     def _on_cancel_task(self) -> None:
+        workspace = getattr(self, "_chart_workspace", None)
+        if workspace is not None:
+            workspace.cancel_fetches()
         self._keep_analysis_checkbox.setChecked(False)
         self._clear_pending_bar_close_wait()
         self._awaiting_analysis_bars = None
@@ -2042,20 +2124,24 @@ class MainWindow(QMainWindow):
             return
         price_str = _format_price(price)
 
-        # 仅用颜色暗示涨跌：涨红 / 跌绿 / 平灰
-        color = "#8b949e"
+        # The change is relative to the previous candle, not an invented daily quote.
+        from pa_agent.gui.theme.tokens import DOWN, TEXT, UP
+        color = TEXT
+        change_text = ""
         if len(bars) >= 2:
             prev_close = float(getattr(bars[1], "close", 0.0))
             if prev_close > 0:
                 if price > prev_close:
-                    color = "#ef4444"
+                    color = UP
                 elif price < prev_close:
-                    color = "#3fb950"
+                    color = DOWN
+                change_text = f"  {(price / prev_close - 1) * 100:+.2f}%"
 
-        label.setText(price_str)
+        label.setText(price_str + change_text)
+        label.setToolTip("最新 K 线价格；百分比相对于上一根 K 线收盘价")
         label.setStyleSheet(
-            "font: 600 13px 'Cascadia Code','Consolas',monospace;"
-            f"color: {color}; padding: 2px 10px 2px 16px;"
+            "font: 600 16px 'Segoe UI','Microsoft YaHei UI';"
+            f"color: {color}; padding: 2px 8px;"
             "border: none; background: transparent;"
         )
 
@@ -2972,6 +3058,8 @@ class MainWindow(QMainWindow):
         # New record may use a different symbol/TF; drop previous trade overlays first.
         self._chart_widget.reset()
         self._chart_widget.set_frame(frame, fit_view=True)
+        self._demo_snapshot_bar_count = sum(bar.closed for bar in frame.bars)
+        self._update_history_window_label()
         self._set_chart_refresh_paused(True)
         self._analysis_in_progress = True
         self._update_submit_button_state()
@@ -2984,6 +3072,7 @@ class MainWindow(QMainWindow):
 
         self._ai_sidebar.focus_stream()
         panel = self._stream_panel
+        panel.set_history_replay(True)
         panel.clear()
         panel.on_analysis_started()
         panel.set_input_enabled(False)
@@ -3023,6 +3112,8 @@ class MainWindow(QMainWindow):
         panel = getattr(self, "_stream_panel", None)
         if panel is not None:
             panel.set_input_enabled(False)
+        self._flow_bar.set_step_status(4, "idle")
+        self._flow_bar.set_step_caption(4, "历史只读")
         if self._demo_mode and self._demo_mode_kind == "auto":
             # Wait for decision-flow playback to complete before switching records.
             self._demo_waiting_flow_playback = True
@@ -3059,7 +3150,6 @@ class MainWindow(QMainWindow):
 
     def _exit_demo_mode(self, *, silent: bool = False) -> None:
         """Leave demo mode and restore live controls."""
-        from pathlib import Path
 
         self._demo_auto_next_armed = False
         self._demo_waiting_flow_playback = False
@@ -3070,6 +3160,8 @@ class MainWindow(QMainWindow):
 
         was_demo = self._demo_mode
         self._demo_mode = False
+        self._demo_snapshot_bar_count = 0
+        self._stream_panel.set_history_replay(False)
         self._demo_mode_kind = None
         self._demo_record_path = None
         self._demo_btn.setText("演示模式")
@@ -3089,6 +3181,7 @@ class MainWindow(QMainWindow):
         self._set_chart_refresh_paused(False)
         self._update_submit_button_state()
         self._decision_badge.setText("")
+        self._update_history_window_label()
 
         if was_demo and not silent:
             if hasattr(self, "_chart_widget"):
@@ -4481,6 +4574,9 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent | None) -> None:
         """Stop background work before Qt destroys widgets."""
         self._window_closing = True
+        workspace = getattr(self, "_chart_workspace", None)
+        if workspace is not None:
+            workspace.cancel_fetches()
         try:
             self._cancel_analysis_worker()
             self._cancel_snapshot_fetch_worker()
@@ -4753,7 +4849,6 @@ class MainWindow(QMainWindow):
                 compute_incremental_bar_delta,
                 find_latest_successful_record,
             )
-            from pa_agent.data.snapshot import INDICATOR_WARMUP_BARS
 
             bar_count = self._analysis_bar_count()
             frame = self._build_chart_frame_from_bars(

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional
 
-from PyQt6.QtWidgets import QTabWidget, QVBoxLayout, QWidget
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QFrame, QScrollArea, QSizePolicy, QTabWidget, QVBoxLayout, QWidget
 
 from pa_agent.gui.ai_stream_window import AIStreamPanel
 from pa_agent.gui.debug_widget import DebugWidget
@@ -27,7 +28,14 @@ class AISidebar(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        self.setObjectName("aiSidebar")
+        self.setMinimumWidth(320)
         self._tabs = QTabWidget()
+        self._tabs.setObjectName("analysisTabs")
+        self._tabs.setDocumentMode(True)
+        self._tabs.setUsesScrollButtons(True)
+        self._tabs.setElideMode(Qt.TextElideMode.ElideNone)
+        self._tabs.tabBar().setExpanding(False)
 
         self.stream = AIStreamPanel()
         self.debug = DebugWidget(api_key=api_key)
@@ -36,14 +44,33 @@ class AISidebar(QWidget):
         self.decision_tree = DecisionTreePanel()
         self.decision_flow_viz = DecisionFlowVizPanel()
         self.future_trend = FutureTrendPanel()
+        # MainWindow already presents this notice below the whole inspector.
+        self.stream._disclaimer_label.hide()
+        self.stream._input_edit.setMinimumWidth(0)
+        self.stream._input_edit.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        for edit in (
+            self.debug._system_edit, self.debug._user_edit,
+            self.debug._response_edit, self.debug._validation_edit,
+        ):
+            edit.setProperty("code", True)
 
         self._tabs.addTab(self.stream, "实时")
-        self._tabs.addTab(self.decision_tree, "决策树")
-        self._tabs.addTab(self.decision_flow_viz, "决策树可视化")
-        self._tabs.addTab(self.decision, "决策")
-        self._tabs.addTab(self.future_trend, "未来走势预期")
-        self._tabs.addTab(self.debug, "原始")
-        self._tabs.addTab(self.prompt_files, "调试")
+        for page, title in (
+            (self.decision_tree, "决策树"),
+            (self.decision_flow_viz, "决策树可视化"),
+            (self.decision, "决策"),
+            (self.future_trend, "未来走势预期"),
+            (self.debug, "原始"),
+            (self.prompt_files, "调试"),
+        ):
+            # Hidden diagnostic pages have large layout minimums. Their scroll
+            # viewports must not enlarge the entire trading window on a laptop.
+            viewport = QScrollArea()
+            viewport.setFrameShape(QFrame.Shape.NoFrame)
+            viewport.setWidgetResizable(True)
+            viewport.setWidget(page)
+            viewport.setMinimumSize(0, 0)
+            self._tabs.addTab(viewport, title)
 
         if settings is not None:
             self.bind_settings(settings)

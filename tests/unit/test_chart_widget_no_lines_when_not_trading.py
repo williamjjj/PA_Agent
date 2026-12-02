@@ -1,4 +1,4 @@
-"""Test that ChartWidget does not draw InfiniteLine items when order_type == '不下单'.
+"""Trade overlays disappear on no-order; chart cursor/last-price guides remain.
 
 Task 14.7 — pytest-qt test.
 
@@ -24,13 +24,15 @@ def chart_widget(qtbot):
 
 
 def _count_infinite_lines(plot_widget) -> int:
-    """Count the number of InfiniteLine items currently in the plot."""
+    """Count trade lines, excluding the independent chart navigation guides."""
     import pyqtgraph as pg
 
     return sum(
         1
         for item in plot_widget.getPlotItem().items
-        if isinstance(item, pg.InfiniteLine)
+        if isinstance(item, pg.InfiniteLine) and item not in {
+            plot_widget._crosshair_x, plot_widget._crosshair_y, plot_widget._last_price_line
+        }
     )
 
 

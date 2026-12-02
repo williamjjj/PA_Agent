@@ -5,8 +5,8 @@ import logging
 import time
 from typing import TYPE_CHECKING, Callable, Optional
 
-from PyQt6.QtCore import QThread, pyqtSignal, QObject
-from PyQt6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
+from PyQt6.QtCore import QThread, Qt, pyqtSignal, QObject
+from PyQt6.QtGui import QColor, QFont, QPainter, QPalette, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -14,9 +14,14 @@ from PyQt6.QtWidgets import (
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
+    QStyle,
+    QStyleOption,
     QVBoxLayout,
     QWidget,
 )
+
+from pa_agent.gui.theme import tokens
 
 if TYPE_CHECKING:
     from pa_agent.config.settings import Settings
@@ -29,8 +34,34 @@ logger = logging.getLogger(__name__)
 _YELLOW_PCT = 80.0
 _RED_PCT = 95.0
 _STYLE_NORMAL = ""
-_STYLE_YELLOW = "QProgressBar#tokenProgress::chunk { background-color: #e6b800; }"
-_STYLE_RED = "QProgressBar#tokenProgress::chunk { background-color: #cc0000; }"
+_STYLE_YELLOW = f"QProgressBar#tokenProgress::chunk {{ background-color: {tokens.WARNING}; }}"
+_STYLE_RED = f"QProgressBar#tokenProgress::chunk {{ background-color: {tokens.DANGER}; }}"
+
+
+class _SingleLineLabel(QLabel):
+    """Elide the painted line while preserving full text and accessible details."""
+
+    def __init__(self, text: str = "") -> None:
+        super().__init__(text)
+        self.setMinimumWidth(0)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.setToolTip(text)
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setToolTip(text)
+
+    def paintEvent(self, event) -> None:
+        option = QStyleOption()
+        option.initFrom(self)
+        painter = QPainter(self)
+        self.style().drawPrimitive(QStyle.PrimitiveElement.PE_Widget, option, painter, self)
+        rect = self.contentsRect()
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, rect.width())
+        self.style().drawItemText(
+            painter, rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            self.palette(), self.isEnabled(), text, QPalette.ColorRole.WindowText,
+        )
 
 
 class _ChatWorker(QThread):
@@ -94,6 +125,7 @@ class AIStreamPanel(QWidget):
         self._sending = False
         self._settings: Optional["Settings"] = None
         self._runtime_metadata: dict = {}
+        self._history_replay = False
 
         self._stage: str = ""
         self._reasoning_chars = 0
@@ -111,30 +143,38 @@ class AIStreamPanel(QWidget):
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(5)
 
-        self._phase_label = QLabel("等待分析…")
+        self._phase_label = _SingleLineLabel("等待分析…")
         self._phase_label.setObjectName("stageHeader")
         layout.addWidget(self._phase_label)
 
-        self._mode_label = QLabel("")
+        self._mode_label = _SingleLineLabel("")
         self._mode_label.setObjectName("mutedLabel")
         layout.addWidget(self._mode_label)
 
-        rl = QLabel("🧠 思考过程 / 撰写回答")
-        rl.setStyleSheet("color: #a371f7; font-weight: bold;")
-        layout.addWidget(rl)
+        rl = QLabel("思考过程 / 撰写回答")
+        rl.setStyleSheet(f"color: {tokens.MUTED}; font-weight: 600;")
+        output_header = QHBoxLayout()
+        output_header.addWidget(rl, stretch=1)
+        self._clear_output_btn = QPushButton("清空")
+        self._clear_output_btn.setFixedWidth(48)
+        self._clear_output_btn.setToolTip("清空上方\u201c思考过程\u201d窗口内容，不影响当前会话")
+        self._clear_output_btn.clicked.connect(self.clear_stream_output)
+        output_header.addWidget(self._clear_output_btn)
+        layout.addLayout(output_header)
 
         self._reasoning_edit = QPlainTextEdit()
         from pa_agent.gui.stream_text import configure_stream_edit
         configure_stream_edit(self._reasoning_edit)
         self._reasoning_edit.setObjectName("reasoningPane")
         self._reasoning_edit.setReadOnly(True)
+        self._reasoning_edit.setMinimumHeight(158)
         self._reasoning_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         layout.addWidget(self._reasoning_edit, stretch=1)
 
-        self._stats_label = QLabel("思考 0 字")
+        self._stats_label = _SingleLineLabel("思考 0 字")
         self._stats_label.setObjectName("mutedLabel")
         layout.addWidget(self._stats_label)
 
@@ -144,7 +184,8 @@ class AIStreamPanel(QWidget):
         layout.addWidget(self._disclaimer_label)
 
         layout.addLayout(self._build_token_bar())
-        layout.addWidget(self._build_input_area())
+        self._input_area = self._build_input_area()
+        layout.addWidget(self._input_area)
 
         self._apply_stream_font()
         self.set_input_enabled(False)
@@ -160,88 +201,58 @@ class AIStreamPanel(QWidget):
         point_size = 11
         if self._settings is not None:
             point_size = int(getattr(self._settings.general, "stream_pane_font_pt", 11) or 11)
-        font = self._mono_font(point_size)
+        font = QFont("Segoe UI", point_size)
         # setFont + document().setDefaultFont() ensures the font is applied
         # immediately to both the widget and its text document layout,
         # not just on the next content update.
         self._reasoning_edit.setFont(font)
         self._reasoning_edit.document().setDefaultFont(font)
         self._input_edit.setFont(font)
+        text_style = f"font-family: {tokens.UI_FONT}; font-size: {point_size}pt;"
+        self._reasoning_edit.setStyleSheet(text_style)
+        self._input_edit.setStyleSheet(text_style)
 
     def _build_token_bar(self) -> QHBoxLayout:
         row = QHBoxLayout()
-        row.addWidget(QLabel("上下文"))
+        self._token_heading = QLabel("上下文")
+        row.addWidget(self._token_heading)
         self._progress_bar = QProgressBar()
         self._progress_bar.setObjectName("tokenProgress")
         self._progress_bar.setRange(0, 100)
         self._progress_bar.setFixedHeight(14)
-        self._progress_bar.setMaximumWidth(320)
+        self._progress_bar.setFixedWidth(64)
         row.addWidget(self._progress_bar)
-        self._token_label = QLabel("—")
+        self._token_label = _SingleLineLabel("—")
         self._token_label.setObjectName("mutedLabel")
         row.addWidget(self._token_label, stretch=1)
         return row
 
     def _build_input_area(self) -> QWidget:
         box = QWidget()
+        box.setObjectName("chatInputArea")
         box.setStyleSheet(
-            "QWidget {"
-            " background: #161b22;"
-            " border-top: 1px solid #30363d;"
+            "QWidget#chatInputArea {"
+            f" background: {tokens.PANEL};"
+            f" border-top: 1px solid {tokens.BORDER};"
             "}"
         )
         row = QHBoxLayout(box)
-        row.setContentsMargins(12, 10, 12, 10)
+        row.setContentsMargins(8, 8, 8, 8)
         row.setSpacing(8)
 
         self._input_edit = QLineEdit()
         self._input_edit.setObjectName("chatInput")
         self._input_edit.setPlaceholderText("分析完成后可继续追问\u2026")
-        self._input_edit.setFixedHeight(44)
-        self._input_edit.setStyleSheet(
-            "QLineEdit {"
-            " border: 1px solid #30363d;"
-            " border-radius: 6px;"
-            " background: #0a0e14;"
-            " color: #e6edf3;"
-            " padding: 0 14px;"
-            " font-size: 13px;"
-            "}"
-            "QLineEdit:focus {"
-            " border-color: #38bdf8;"
-            "}"
-        )
+        self._input_edit.setFixedHeight(36)
         self._input_edit.returnPressed.connect(self._on_send_or_stop)
         row.addWidget(self._input_edit, stretch=1)
 
-        button_col = QVBoxLayout()
-        button_col.setSpacing(6)
         self._send_btn = QPushButton("发送")
-        self._send_btn.setStyleSheet(
-            "QPushButton {"
-            " background: #15803d;"
-            " color: #fff;"
-            " border: 1px solid #16a34a;"
-            " min-width: 80px;"
-            " border-radius: 4px;"
-            " padding: 4px 8px;"
-            "}"
-            "QPushButton:disabled {"
-            " background: #1f2937;"
-            " color: #6b7280;"
-            " border-color: #374151;"
-            "}"
-        )
+        self._send_btn.setObjectName("primaryButton")
+        self._send_btn.setMinimumWidth(72)
         self._send_btn.clicked.connect(self._on_send_or_stop)
-        button_col.addWidget(self._send_btn)
-
-        self._clear_output_btn = QPushButton("清空")
-        self._clear_output_btn.setMinimumWidth(72)
-        self._clear_output_btn.setToolTip("清空上方\u201c思考过程\u201d窗口内容，不影响当前会话")
-        self._clear_output_btn.clicked.connect(self.clear_stream_output)
-        button_col.addWidget(self._clear_output_btn)
-        button_col.addStretch()
-        row.addLayout(button_col)
+        self._send_btn.setFixedHeight(36)
+        row.addWidget(self._send_btn)
         return box
 
     def bind_settings(self, settings: Optional["Settings"]) -> None:
@@ -254,6 +265,10 @@ class AIStreamPanel(QWidget):
         if metadata != self._runtime_metadata:
             self._runtime_metadata = dict(metadata)
             self._refresh_mode_label()
+
+    def set_history_replay(self, enabled: bool) -> None:
+        """Distinguish display replay timing from the saved analysis duration."""
+        self._history_replay = enabled
 
     def _refresh_mode_label(self) -> None:
         if self._settings is None:
@@ -412,7 +427,7 @@ class AIStreamPanel(QWidget):
         self._update_stats()
         if stage == self._stage:
             title = self._stage_title(self._stage) if self._stage in ("stage1", "stage2") else "追问"
-            self._phase_label.setText(f"▶ {title} — {self._stream_phase_suffix()}")
+            self._phase_label.setText(f"{title} — {self._stream_phase_suffix()}")
 
     def _append_reasoning(self, chunk: str) -> None:
         stage = self._stage or "chat"
@@ -451,7 +466,7 @@ class AIStreamPanel(QWidget):
         # with that stage's own text (_ensure_stage_header on first chunk), so a
         # stage that never streams anything cannot leave an empty section, and
         # headers always stay in the order their content arrives.
-        self._phase_label.setText(f"▶ {title} — {self._stream_phase_suffix()}")
+        self._phase_label.setText(f"{title} — {self._stream_phase_suffix()}")
         self._update_stats()
 
     def _end_stage(self, title: str, *, stage: str | None = None) -> None:
@@ -468,7 +483,8 @@ class AIStreamPanel(QWidget):
             detail = f"回答 {content_n:,} 字"
         else:
             detail = "无流式文本"
-        self._phase_label.setText(f"✓ {title} — 完成 ({elapsed:.1f}s) · {detail}")
+        completion = "回放完成" if self._history_replay else "完成"
+        self._phase_label.setText(f"{title} — {completion} ({elapsed:.1f}s) · {detail}")
 
     def clear(self) -> None:
         self._reasoning_edit.clear()
@@ -499,7 +515,7 @@ class AIStreamPanel(QWidget):
         self._finalized_stages.clear()
         if self._stage:
             title = self._stage_title(self._stage) if self._stage in ("stage1", "stage2") else "追问"
-            self._phase_label.setText(f"▶ {title} — {self._stream_phase_suffix()}")
+            self._phase_label.setText(f"{title} — {self._stream_phase_suffix()}")
         else:
             self._phase_label.setText("等待分析…")
         self._update_stats()
@@ -517,6 +533,7 @@ class AIStreamPanel(QWidget):
     def set_input_enabled(self, enabled: bool) -> None:
         self._input_edit.setEnabled(enabled)
         self._send_btn.setEnabled(enabled)
+        self._input_area.setVisible(enabled)
 
     def set_session(
         self,
@@ -533,6 +550,7 @@ class AIStreamPanel(QWidget):
         backend = self._runtime_metadata.get("backend") or getattr(
             getattr(self._settings, "provider", None), "backend", "api")
         if backend != "api":
+            self._token_heading.setText("用量")
             capacity = self._runtime_metadata.get("context_window")
             capacity_text = f"单次上下文上限 {capacity:,}" if capacity else "上下文由 agent 管理"
             self._progress_bar.setValue(0)
@@ -543,10 +561,15 @@ class AIStreamPanel(QWidget):
             cache_text = (f"{cached:,}" if reported is True else
                           f"至少 {cached:,}（部分未报告）" if cached else "未报告")
             self._token_label.setText(
-                f"{capacity_text} · 累计输入 {data.get('total_input', 0):,} / "
-                f"输出 {data.get('total_output', 0):,} · 缓存 {cache_text}")
-            self._token_label.setToolTip("用量由本地 agent 返回；缓存字段缺失时显示未报告，明确返回 0 时显示 0。逐阶段原始计数保存在分析导出中。")
+                f"累计输入 {data.get('total_input', 0):,} / "
+                f"输出 {data.get('total_output', 0):,} · 缓存 {cache_text} · {capacity_text}")
+            self._token_label.setToolTip(
+                self._token_label.text() + "\n"
+                "用量由本地 agent 返回；缓存字段缺失时显示未报告，明确返回 0 时显示 0。"
+                "逐阶段原始计数保存在分析导出中。"
+            )
             return
+        self._token_heading.setText("上下文")
         context_used = data.get("context_used", 0)
         context_window = data.get("context_window", 1_000_000)
         total_input = data.get("total_input", 0)
@@ -574,6 +597,7 @@ class AIStreamPanel(QWidget):
             f"in {total_input:,} / out {total_output:,}{cache_str}"
         )
         self._token_label.setToolTip(
+            f"上下文：{context_used:,} / {context_window:,}\n"
             f"输入 token：{total_input:,}\n"
             f"  缓存命中：{total_cached:,}（{cache_hit_pct:.1f}%）\n"
             f"  未命中：{total_input - total_cached:,}\n"
@@ -649,20 +673,13 @@ class AIStreamPanel(QWidget):
 
         self._begin_stage("chat", "追问")
         self._append_user_message(text)
-        self._phase_label.setText("▶ 追问 — 生成中…")
+        self._phase_label.setText("追问 — 生成中…")
 
         self._sending = True
         self._send_btn.setText("停止")
-        self._send_btn.setStyleSheet(
-            "QPushButton {"
-            " background: rgba(239,68,68,0.15);"
-            " color: #ef4444;"
-            " border: 1px solid #ef4444;"
-            " min-width: 80px;"
-            " border-radius: 4px;"
-            " padding: 4px 8px;"
-            "}"
-        )
+        self._send_btn.setObjectName("dangerButton")
+        self._send_btn.style().unpolish(self._send_btn)
+        self._send_btn.style().polish(self._send_btn)
         self._input_edit.setEnabled(False)
 
         self._worker = _ChatWorker(
@@ -712,25 +729,13 @@ class AIStreamPanel(QWidget):
             return
         latest = lines[-1].replace("[提示]", "").strip()
         if latest:
-            self._phase_label.setText(f"▶ 追问 — {latest}")
+            self._phase_label.setText(f"追问 — {latest}")
 
     def _on_worker_done(self) -> None:
         self._sending = False
         self._send_btn.setText("发送")
-        self._send_btn.setStyleSheet(
-            "QPushButton {"
-            " background: #15803d;"
-            " color: #fff;"
-            " border: 1px solid #16a34a;"
-            " min-width: 80px;"
-            " border-radius: 4px;"
-            " padding: 4px 8px;"
-            "}"
-            "QPushButton:disabled {"
-            " background: #1f2937;"
-            " color: #6b7280;"
-            " border-color: #374151;"
-            "}"
-        )
+        self._send_btn.setObjectName("primaryButton")
+        self._send_btn.style().unpolish(self._send_btn)
+        self._send_btn.style().polish(self._send_btn)
         self._input_edit.setEnabled(True)
         self._worker = None

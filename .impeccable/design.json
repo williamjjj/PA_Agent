@@ -1,0 +1,527 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T00:49:57.350239+00:00",
+  "title": "Design System: PA Agent Desktop",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "炭黑画布",
+        "canonical": "#101318",
+        "tonalRamp": [
+          "oklch(15% 0.0028 260.65)",
+          "oklch(27% 0.0062 260.65)",
+          "oklch(39% 0.0096 260.65)",
+          "oklch(51% 0.0113 260.65)",
+          "oklch(63% 0.0113 260.65)",
+          "oklch(75% 0.0085 260.65)",
+          "oklch(87% 0.0051 260.65)",
+          "oklch(95% 0.0028 260.65)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "石墨面板",
+        "canonical": "#181d26",
+        "tonalRamp": [
+          "oklch(15% 0.0048 262.11)",
+          "oklch(27% 0.0105 262.11)",
+          "oklch(39% 0.0162 262.11)",
+          "oklch(51% 0.0191 262.11)",
+          "oklch(63% 0.0191 262.11)",
+          "oklch(75% 0.0143 262.11)",
+          "oklch(87% 0.0086 262.11)",
+          "oklch(95% 0.0048 262.11)"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "抬高工具面",
+        "canonical": "#202733",
+        "tonalRamp": [
+          "oklch(15% 0.0061 261.11)",
+          "oklch(27% 0.0135 261.11)",
+          "oklch(39% 0.0209 261.11)",
+          "oklch(51% 0.0246 261.11)",
+          "oklch(63% 0.0246 261.11)",
+          "oklch(75% 0.0184 261.11)",
+          "oklch(87% 0.0111 261.11)",
+          "oklch(95% 0.0061 261.11)"
+        ]
+      },
+      "surface-3": {
+        "role": "neutral",
+        "displayName": "悬停工具面",
+        "canonical": "#2a3443",
+        "tonalRamp": [
+          "oklch(15% 0.0075 258.34)",
+          "oklch(27% 0.0166 258.34)",
+          "oklch(39% 0.0256 258.34)",
+          "oklch(51% 0.0301 258.34)",
+          "oklch(63% 0.0301 258.34)",
+          "oklch(75% 0.0226 258.34)",
+          "oklch(87% 0.0136 258.34)",
+          "oklch(95% 0.0075 258.34)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "分隔线",
+        "canonical": "#303a49",
+        "tonalRamp": [
+          "oklch(15% 0.0074 258.35)",
+          "oklch(27% 0.0163 258.35)",
+          "oklch(39% 0.0252 258.35)",
+          "oklch(51% 0.0296 258.35)",
+          "oklch(63% 0.0296 258.35)",
+          "oklch(75% 0.0222 258.35)",
+          "oklch(87% 0.0133 258.35)",
+          "oklch(95% 0.0074 258.35)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "正文",
+        "canonical": "#e6edf5",
+        "tonalRamp": [
+          "oklch(15% 0.0033 251.56)",
+          "oklch(27% 0.0072 251.56)",
+          "oklch(39% 0.0112 251.56)",
+          "oklch(51% 0.0132 251.56)",
+          "oklch(63% 0.0132 251.56)",
+          "oklch(75% 0.0099 251.56)",
+          "oklch(87% 0.0059 251.56)",
+          "oklch(95% 0.0033 251.56)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "辅助文字",
+        "canonical": "#9caabd",
+        "tonalRamp": [
+          "oklch(15% 0.0079 256.04)",
+          "oklch(27% 0.0175 256.04)",
+          "oklch(39% 0.0270 256.04)",
+          "oklch(51% 0.0317 256.04)",
+          "oklch(63% 0.0317 256.04)",
+          "oklch(75% 0.0238 256.04)",
+          "oklch(87% 0.0143 256.04)",
+          "oklch(95% 0.0079 256.04)"
+        ]
+      },
+      "text-disabled": {
+        "role": "neutral",
+        "displayName": "禁用文字",
+        "canonical": "#7f8b9d",
+        "tonalRamp": [
+          "oklch(15% 0.0076 258.37)",
+          "oklch(27% 0.0168 258.37)",
+          "oklch(39% 0.0259 258.37)",
+          "oklch(51% 0.0305 258.37)",
+          "oklch(63% 0.0305 258.37)",
+          "oklch(75% 0.0229 258.37)",
+          "oklch(87% 0.0137 258.37)",
+          "oklch(95% 0.0076 258.37)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "琥珀操作色",
+        "canonical": "#f4b45f",
+        "tonalRamp": [
+          "oklch(15% 0.0315 72.16)",
+          "oklch(27% 0.0694 72.16)",
+          "oklch(39% 0.1072 72.16)",
+          "oklch(51% 0.1261 72.16)",
+          "oklch(63% 0.1261 72.16)",
+          "oklch(75% 0.0946 72.16)",
+          "oklch(87% 0.0567 72.16)",
+          "oklch(95% 0.0315 72.16)"
+        ]
+      },
+      "on-accent": {
+        "role": "primary",
+        "displayName": "琥珀面深色字",
+        "canonical": "#080b10",
+        "tonalRamp": [
+          "oklch(15% 0.0030 259.70)",
+          "oklch(27% 0.0066 259.70)",
+          "oklch(39% 0.0102 259.70)",
+          "oklch(51% 0.0120 259.70)",
+          "oklch(63% 0.0120 259.70)",
+          "oklch(75% 0.0090 259.70)",
+          "oklch(87% 0.0054 259.70)",
+          "oklch(95% 0.0030 259.70)"
+        ]
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "琥珀悬停",
+        "canonical": "#ffcb89",
+        "tonalRamp": [
+          "oklch(15% 0.0255 72.48)",
+          "oklch(27% 0.0560 72.48)",
+          "oklch(39% 0.0866 72.48)",
+          "oklch(51% 0.1019 72.48)",
+          "oklch(63% 0.1019 72.48)",
+          "oklch(75% 0.0764 72.48)",
+          "oklch(87% 0.0458 72.48)",
+          "oklch(95% 0.0255 72.48)"
+        ]
+      },
+      "accent-pressed": {
+        "role": "primary",
+        "displayName": "琥珀按下",
+        "canonical": "#daa052",
+        "tonalRamp": [
+          "oklch(15% 0.0293 72.37)",
+          "oklch(27% 0.0645 72.37)",
+          "oklch(39% 0.0997 72.37)",
+          "oklch(51% 0.1173 72.37)",
+          "oklch(63% 0.1173 72.37)",
+          "oklch(75% 0.0880 72.37)",
+          "oklch(87% 0.0528 72.37)",
+          "oklch(95% 0.0293 72.37)"
+        ]
+      },
+      "up": {
+        "role": "secondary",
+        "displayName": "上涨与完成",
+        "canonical": "#26c49a",
+        "tonalRamp": [
+          "oklch(15% 0.0347 169.31)",
+          "oklch(27% 0.0762 169.31)",
+          "oklch(39% 0.1178 169.31)",
+          "oklch(51% 0.1386 169.31)",
+          "oklch(63% 0.1386 169.31)",
+          "oklch(75% 0.1040 169.31)",
+          "oklch(87% 0.0624 169.31)",
+          "oklch(95% 0.0347 169.31)"
+        ]
+      },
+      "down": {
+        "role": "secondary",
+        "displayName": "下跌与失败",
+        "canonical": "#ef6172",
+        "tonalRamp": [
+          "oklch(15% 0.0438 15.89)",
+          "oklch(27% 0.0963 15.89)",
+          "oklch(39% 0.1488 15.89)",
+          "oklch(51% 0.1751 15.89)",
+          "oklch(63% 0.1751 15.89)",
+          "oklch(75% 0.1313 15.89)",
+          "oklch(87% 0.0788 15.89)",
+          "oklch(95% 0.0438 15.89)"
+        ]
+      },
+      "blue": {
+        "role": "secondary",
+        "displayName": "信息蓝",
+        "canonical": "#79b7f4",
+        "tonalRamp": [
+          "oklch(15% 0.0273 249.05)",
+          "oklch(27% 0.0600 249.05)",
+          "oklch(39% 0.0927 249.05)",
+          "oklch(51% 0.1091 249.05)",
+          "oklch(63% 0.1091 249.05)",
+          "oklch(75% 0.0818 249.05)",
+          "oklch(87% 0.0491 249.05)",
+          "oklch(95% 0.0273 249.05)"
+        ]
+      },
+      "chart-grid": {
+        "role": "neutral",
+        "displayName": "图表网格",
+        "canonical": "#252e3a",
+        "tonalRamp": [
+          "oklch(15% 0.0063 255.72)",
+          "oklch(27% 0.0139 255.72)",
+          "oklch(39% 0.0214 255.72)",
+          "oklch(51% 0.0252 255.72)",
+          "oklch(63% 0.0252 255.72)",
+          "oklch(75% 0.0189 255.72)",
+          "oklch(87% 0.0114 255.72)",
+          "oklch(95% 0.0063 255.72)"
+        ]
+      },
+      "selected-bg": {
+        "role": "primary",
+        "displayName": "琥珀选择底色",
+        "canonical": "#3c3022",
+        "tonalRamp": [
+          "oklch(15% 0.0073 70.79)",
+          "oklch(27% 0.0160 70.79)",
+          "oklch(39% 0.0248 70.79)",
+          "oklch(51% 0.0292 70.79)",
+          "oklch(63% 0.0292 70.79)",
+          "oklch(75% 0.0219 70.79)",
+          "oklch(87% 0.0131 70.79)",
+          "oklch(95% 0.0073 70.79)"
+        ]
+      },
+      "selected-border": {
+        "role": "primary",
+        "displayName": "琥珀选择边框",
+        "canonical": "#756044",
+        "tonalRamp": [
+          "oklch(15% 0.0124 74.28)",
+          "oklch(27% 0.0272 74.28)",
+          "oklch(39% 0.0420 74.28)",
+          "oklch(51% 0.0494 74.28)",
+          "oklch(63% 0.0494 74.28)",
+          "oklch(75% 0.0371 74.28)",
+          "oklch(87% 0.0222 74.28)",
+          "oklch(95% 0.0124 74.28)"
+        ]
+      },
+      "green-bg": {
+        "role": "secondary",
+        "displayName": "绿色状态底色",
+        "canonical": "#14372f",
+        "tonalRamp": [
+          "oklch(15% 0.0108 176.07)",
+          "oklch(27% 0.0238 176.07)",
+          "oklch(39% 0.0367 176.07)",
+          "oklch(51% 0.0432 176.07)",
+          "oklch(63% 0.0432 176.07)",
+          "oklch(75% 0.0324 176.07)",
+          "oklch(87% 0.0195 176.07)",
+          "oklch(95% 0.0108 176.07)"
+        ]
+      },
+      "green-border": {
+        "role": "secondary",
+        "displayName": "绿色状态边框",
+        "canonical": "#2d6658",
+        "tonalRamp": [
+          "oklch(15% 0.0161 175.01)",
+          "oklch(27% 0.0355 175.01)",
+          "oklch(39% 0.0549 175.01)",
+          "oklch(51% 0.0646 175.01)",
+          "oklch(63% 0.0646 175.01)",
+          "oklch(75% 0.0484 175.01)",
+          "oklch(87% 0.0291 175.01)",
+          "oklch(95% 0.0161 175.01)"
+        ]
+      },
+      "red-bg": {
+        "role": "secondary",
+        "displayName": "红色状态底色",
+        "canonical": "#38232d",
+        "tonalRamp": [
+          "oklch(15% 0.0090 349.53)",
+          "oklch(27% 0.0197 349.53)",
+          "oklch(39% 0.0305 349.53)",
+          "oklch(51% 0.0358 349.53)",
+          "oklch(63% 0.0358 349.53)",
+          "oklch(75% 0.0269 349.53)",
+          "oklch(87% 0.0161 349.53)",
+          "oklch(95% 0.0090 349.53)"
+        ]
+      },
+      "red-border": {
+        "role": "secondary",
+        "displayName": "红色状态边框",
+        "canonical": "#77404e",
+        "tonalRamp": [
+          "oklch(15% 0.0195 4.44)",
+          "oklch(27% 0.0429 4.44)",
+          "oklch(39% 0.0662 4.44)",
+          "oklch(51% 0.0779 4.44)",
+          "oklch(63% 0.0779 4.44)",
+          "oklch(75% 0.0584 4.44)",
+          "oklch(87% 0.0351 4.44)",
+          "oklch(95% 0.0195 4.44)"
+        ]
+      },
+      "blue-bg": {
+        "role": "secondary",
+        "displayName": "蓝色状态底色",
+        "canonical": "#1f3047",
+        "tonalRamp": [
+          "oklch(15% 0.0119 256.21)",
+          "oklch(27% 0.0262 256.21)",
+          "oklch(39% 0.0404 256.21)",
+          "oklch(51% 0.0476 256.21)",
+          "oklch(63% 0.0476 256.21)",
+          "oklch(75% 0.0357 256.21)",
+          "oklch(87% 0.0214 256.21)",
+          "oklch(95% 0.0119 256.21)"
+        ]
+      },
+      "blue-border": {
+        "role": "secondary",
+        "displayName": "蓝色状态边框",
+        "canonical": "#3e5c80",
+        "tonalRamp": [
+          "oklch(15% 0.0172 253.62)",
+          "oklch(27% 0.0379 253.62)",
+          "oklch(39% 0.0585 253.62)",
+          "oklch(51% 0.0688 253.62)",
+          "oklch(63% 0.0688 253.62)",
+          "oklch(75% 0.0516 253.62)",
+          "oklch(87% 0.0310 253.62)",
+          "oklch(95% 0.0172 253.62)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "brand": {
+        "displayName": "brand",
+        "purpose": "固定导航内 PA Agent 名称。"
+      },
+      "title": {
+        "displayName": "title",
+        "purpose": "AI 分析等区域标题。"
+      },
+      "stage": {
+        "displayName": "stage",
+        "purpose": "分析阶段标题。"
+      },
+      "body": {
+        "displayName": "body",
+        "purpose": "原生控件默认字号；AI 正文保留用户设置。"
+      },
+      "label": {
+        "displayName": "label",
+        "purpose": "辅助说明、数据状态与流程字幕。"
+      },
+      "code": {
+        "displayName": "code",
+        "purpose": "仅原始数据和调试代码使用等宽字体。"
+      }
+    },
+    "shadows": [],
+    "motion": [],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "普通按钮",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "现有 QPushButton 的外观投影；实际产品使用原生 Qt。",
+      "html": "<button class=\"ds-button\">回到最新</button>",
+      "css": ".ds-button{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#202733;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 10px;min-height:22px;}.ds-button:hover{background:#2a3443;border-color:#62748c}.ds-button:focus-visible{outline:none;border-color:#f4b45f}.ds-button:active{background:#101318;border-color:#f4b45f}.ds-button:disabled{background:#181d26;color:#7f8b9d;border-color:#303a49}"
+    },
+    {
+      "name": "提交分析",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "投影自 primaryButton，使用已有琥珀主操作状态。",
+      "html": "<button class=\"ds-primary\">提交分析</button>",
+      "css": ".ds-primary{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#202733;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 10px;min-height:22px;background:#f4b45f;border-color:#f4b45f;color:#080b10;font-weight:600}.ds-primary:hover{background:#ffcb89;border-color:#ffcb89}.ds-primary:focus-visible{outline:none;border-color:#f4b45f}.ds-primary:active{background:#daa052}.ds-primary:disabled{background:#303a49;border-color:#303a49;color:#9caabd}"
+    },
+    {
+      "name": "布局选择",
+      "kind": "button",
+      "refersTo": "button-checked",
+      "description": "显式选择单图或 2×2；设计面板预览不启动取数。",
+      "html": "<div class=\"ds-layout\"><button class=\"ds-layout-button ds-layout-selected\" aria-pressed=\"true\">单图</button><button class=\"ds-layout-button\" aria-pressed=\"false\">多图 · 2×2</button></div>",
+      "css": ".ds-layout{display:flex;gap:6px}.ds-layout-button{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#202733;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 10px;min-height:22px;}.ds-layout-button:hover{background:#2a3443;border-color:#62748c}.ds-layout-button:focus-visible{outline:none;border-color:#f4b45f}.ds-layout-button:active{background:#101318;border-color:#f4b45f}.ds-layout-selected,.ds-layout-selected:hover,.ds-layout-selected:active{background:#3c3022;color:#f4b45f;border-color:#f4b45f}"
+    },
+    {
+      "name": "品种输入",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "现有输入框边界与状态的外观预览；占位符不冒充行情。",
+      "html": "<input class=\"ds-input\" aria-label=\"品种\" placeholder=\"输入品种\" />",
+      "css": ".ds-input{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#101318;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 8px;min-height:22px}.ds-input::placeholder{color:#9caabd}.ds-input:hover{border-color:#536278}.ds-input:focus-visible{outline:none;border-color:#f4b45f}.ds-input:disabled{background:#181d26;color:#7f8b9d}"
+    },
+    {
+      "name": "当前导航项",
+      "kind": "nav",
+      "refersTo": "navigation-current",
+      "description": "QPainter 蜡烛图标投影为内联 SVG；产品仍用原生绘制。",
+      "html": "<nav class=\"ds-nav\"><button class=\"ds-current\" aria-current=\"page\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"#9caabd\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 4V13M10 7V17M15 2V11\"/><rect x=\"3.2\" y=\"6\" width=\"3.6\" height=\"5\"/><rect x=\"8.2\" y=\"9\" width=\"3.6\" height=\"6\"/><rect x=\"13.2\" y=\"4\" width=\"3.6\" height=\"5\"/></svg>行情图表</button></nav>",
+      "css": ".ds-nav{background:#181d26;padding:10px;width:112px}.ds-current{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;display:flex;align-items:center;gap:4px;padding:8px 10px;min-height:22px;border:1px solid #756044;border-radius:4px;background:#3c3022;color:#f4b45f;text-align:left}.ds-current:hover{background:#3c3022;color:#f4b45f}.ds-current:focus-visible{outline:none;border-color:#f4b45f}.ds-current:active{border-color:#756044}"
+    },
+    {
+      "name": "琥珀状态标签",
+      "kind": "chip",
+      "refersTo": "pill-amber",
+      "description": "原生 QLabel 的语义标签外观；状态同时由文字表达。",
+      "html": "<span class=\"ds-pill\">进行中</span>",
+      "css": ".ds-pill{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;display:inline-block;background:#3c3022;color:#f4b45f;border:1px solid #756044;border-radius:4px;padding:2px 7px}"
+    },
+    {
+      "name": "分析内容容器",
+      "kind": "card",
+      "refersTo": "turn-card",
+      "description": "既有 aiTurnCard / reasoningFrame 的背景、边界及圆角。",
+      "html": "<div class=\"ds-turn\">等待分析…</div>",
+      "css": ".ds-turn{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#181d26;color:#e6edf5;border:1px solid #303a49;border-radius:4px}"
+    },
+    {
+      "name": "AI 标签页",
+      "kind": "nav",
+      "refersTo": "tab-selected",
+      "description": "原生 QTabWidget 外观；产品保留七个完整标签及原生滚动按钮。",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab ds-tab-current\" role=\"tab\" aria-selected=\"true\">实时</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">决策树</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">决策</button></div>",
+      "css": ".ds-tabs{display:flex;background:#181d26}.ds-tab{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#181d26;color:#9caabd;border:none;border-bottom:2px solid transparent;padding:4px 10px;min-height:24px}.ds-tab:hover{background:#202733;color:#e6edf5}.ds-tab-current,.ds-tab-current:hover{background:#202733;color:#f4b45f;border-bottom-color:#f4b45f}.ds-tab:focus-visible{outline:1px solid #f4b45f;outline-offset:-1px}.ds-tab:active{background:#202733}"
+    },
+    {
+      "name": "五阶段流程",
+      "kind": "custom",
+      "refersTo": "flow-bar",
+      "description": "现有 FlowBar 的空闲状态预览；所有名称和字幕取自原生组件。",
+      "html": "<div class=\"ds-flow\"><div class=\"ds-step\"><div class=\"ds-step-title\"><span class=\"ds-dot\"></span>数据</div><div class=\"ds-caption\">待连接</div></div><div class=\"ds-step\"><div class=\"ds-step-title\"><span class=\"ds-dot\"></span>快照</div><div class=\"ds-caption\">待获取</div></div><div class=\"ds-step\"><div class=\"ds-step-title\"><span class=\"ds-dot\"></span>诊断</div><div class=\"ds-caption\">待诊断</div></div><div class=\"ds-step\"><div class=\"ds-step-title\"><span class=\"ds-dot\"></span>决策</div><div class=\"ds-caption\">待决策</div></div><div class=\"ds-step\"><div class=\"ds-step-title\"><span class=\"ds-dot\"></span>追问</div><div class=\"ds-caption\">待完成</div></div></div>",
+      "css": ".ds-flow{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;display:flex;gap:6px;height:36px;padding:2px 8px;background:#181d26;color:#e6edf5}.ds-step{flex:1;min-width:0}.ds-step-title{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600}.ds-dot{width:7px;height:7px;background:#303a49;border:1px solid #9caabd;border-radius:3px}.ds-caption{font-size:12px;color:#9caabd;white-space:nowrap}"
+    },
+    {
+      "name": "五列汇总条",
+      "kind": "custom",
+      "refersTo": "summary-strip",
+      "description": "现有 SummaryStrip 的结构预览；全空时实际应用隐藏整条，预览不提供虚构数据。",
+      "html": "<div class=\"ds-summary\"><div class=\"ds-metric\"><span class=\"ds-metric-label\">当前趋势</span><span class=\"ds-metric-value\">—</span></div><div class=\"ds-metric\"><span class=\"ds-metric-label\">当前市场周期</span><span class=\"ds-metric-value\">—</span></div><div class=\"ds-metric\"><span class=\"ds-metric-label\">下一个市场周期</span><span class=\"ds-metric-value\">—</span></div><div class=\"ds-metric\"><span class=\"ds-metric-label\">支撑区</span><span class=\"ds-metric-value\">—</span></div><div class=\"ds-metric\"><span class=\"ds-metric-label\">阻力区</span><span class=\"ds-metric-value\">—</span></div></div>",
+      "css": ".ds-summary{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;height:48px;padding:2px 0;background:#181d26;border-bottom:1px solid #303a49;color:#e6edf5}.ds-metric{display:flex;flex-direction:column;gap:1px;padding:4px 8px}.ds-metric-label{font-size:12px;color:#9caabd;white-space:nowrap}.ds-metric-value{font-size:13px;font-weight:600}"
+    }
+  ],
+  "narrative": {
+    "northStar": "图表优先的研究终端",
+    "overview": "PA Agent 采用用户指定的 Webull / 富途牛牛交易工作台语言：炭黑画布、石墨工具区、清晰分隔线和克制的琥珀操作色。中文信息密度服务于长时间看图、核对来源和阅读 AI 分析；界面的注意力落在价格走势、当前数据状态及正在进行的分析上。\n\n这是现有 **PyQt6 + pyqtgraph 原生 Windows 桌面**的设计系统。来源是实际实现与 2026-12-02 的原生渲染，未套用 catalog world，未新增图片素材；Webull / 富途提供视觉和交互参考，PA Agent 保留自己的名称与功能。用户已选定单图和多图可切换、真实多周期获取、固定且不可折叠的侧栏。既有配置、模型行为、数据语义及用户字号继续生效。\n\n规范色值首先维护于 `pa_agent/gui/theme/tokens.py`，`dark.qss` 为 Qt 可直接解析的字面量镜像；本文件前置 token 是供设计工具读取的提取结果，不能替代运行时代码。组件行为以 `main_window.py`、`chart_workspace.py`、`chart_widget.py`、`workbench_navigation.py` 和 `ai_sidebar.py` 为依据。此文档记录本轮已构建状态；完成评审后的修正应同步更新本文件与 sidecar。",
+    "keyCharacteristics": [
+      "图表占中央主要面积，固定导航和 AI 分析区保持可见。",
+      "琥珀表示操作与选择，方向色和状态文字表达行情及任务进度。",
+      "紧凑矩形控件、细分隔线和色阶构成层次。",
+      "每个图表显示品种、周期、实际根数和更新时间。",
+      "鼠标、键盘、滚动视口与后台取数配合长时间桌面使用。"
+    ],
+    "rules": [
+      {
+        "name": "The Semantic Color Rule",
+        "body": "方向、完成和失败必须同时具有文字或图形上下文；颜色不得成为识别数据状态的唯一线索。",
+        "section": "colors"
+      },
+      {
+        "name": "The Reading Continuity Rule",
+        "body": "AI 正文保留用户字号；长内容在本区域换行或滚动，不能通过压缩字体来容纳。",
+        "section": "typography"
+      },
+      {
+        "name": "The Persistent Workbench Rule",
+        "body": "切换单图/多图保持主图与固定侧栏；工具就近放置，结果页在自己的视口滚动。",
+        "section": "layout"
+      },
+      {
+        "name": "The Tonal Depth Rule",
+        "body": "用既有表面色阶与边界组织工作区，保持图表和文字的视觉优先级。",
+        "section": "elevation & depth"
+      }
+    ],
+    "dos": [
+      "Do 从现有 Qt token 和组件提取、扩展规则，并同步 QSS 字面量镜像。",
+      "Do 保留固定侧栏、显式单图/多图选择、每格真实周期和数据状态。",
+      "Do 把实际根数、目标根数、快照时间、加载与失败信息放在对应图表附近。",
+      "Do 保留可键盘操作的控件、完整标签、焦点边界和局部滚动区域。",
+      "Do 保留完整行情历史与现有绘制优化，以实际测试核对性能变化。"
+    ],
+    "donts": [
+      "Don't 增加未连接真实行为的交易、持仓、账户、新闻或工具入口。",
+      "Don't 把源历史不足掩盖为完整 3000 根，也不以复制同一周期数据填满多图。",
+      "Don't 用装饰性光晕、循环动画或大面积强调色抢占图表注意力。",
+      "Don't 为采用网页组件而引入 WebEngine、CSS 框架或浏览器运行时。",
+      "Don't 把旧局部样式差异提升为新组件的默认规则。"
+    ]
+  }
+}
