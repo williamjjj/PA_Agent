@@ -5,6 +5,8 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy
 root = Path(SPECPATH).parent
 datas = [(str(root / 'prompt_engineering'), 'prompt_engineering'),
          (str(root / 'pa_agent/gui/theme/dark.qss'), 'pa_agent/gui/theme'),
+         (str(root / 'pa_agent/gui/assets/pa-agent.ico'), 'pa_agent/gui/assets'),
+         (str(root / 'pa_agent/gui/assets/pa-agent.png'), 'pa_agent/gui/assets'),
          (str(root / 'LICENSE'), '.'), (str(root / 'third_party'), 'third_party'),
          (str(root / 'integrations'), 'integrations')]
 datas += collect_data_files('akshare') + collect_data_files('curl_cffi')
@@ -29,7 +31,7 @@ a.binaries = [item for item in a.binaries
 pyz = PYZ(a.pure)
 runtime_hooks = [s for s in a.scripts if s[0] not in {'gui_entry', 'cli_entry'}]
 gui = EXE(pyz, runtime_hooks + [s for s in a.scripts if s[0] == 'gui_entry'], [], exclude_binaries=True, name='PA-Agent',
-          debug=False, strip=False, upx=False, console=False)
+          debug=False, strip=False, upx=False, console=False, icon=str(root/'pa_agent/gui/assets/pa-agent.ico'))
 cli = EXE(pyz, runtime_hooks + [s for s in a.scripts if s[0] == 'cli_entry'], [], exclude_binaries=True, name='pa-agent-cli',
-          debug=False, strip=False, upx=False, console=True)
+          debug=False, strip=False, upx=False, console=True, icon=str(root/'pa_agent/gui/assets/pa-agent.ico'))
 coll = COLLECT(gui, cli, a.binaries, a.datas, strip=False, upx=False, name='PA-Agent')

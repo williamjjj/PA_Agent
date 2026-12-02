@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.69.0"
+  #define AppVersion "1.69.1"
 #endif
 [Setup]
 AppId={{3846C087-2D0A-4D6B-8565-C0440479351D}
@@ -17,6 +17,7 @@ OutputBaseFilename=PA-Agent-{#AppVersion}-Setup-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\pa_agent\gui\assets\pa-agent.ico
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 LicenseFile=..\LICENSE
@@ -32,8 +33,8 @@ Type: filesandordirs; Name: "{app}\_internal\pa_agent.egg-info"
 Source: "..\dist\PA-Agent\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "\portable.flag,\data\*"
 
 [Icons]
-Name: "{group}\PA Agent"; Filename: "{app}\PA-Agent.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\PA Agent"; Filename: "{app}\PA-Agent.exe"; WorkingDir: "{app}"
+Name: "{group}\PA Agent"; Filename: "{app}\PA-Agent.exe"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\pa_agent\gui\assets\pa-agent.ico"; AppUserModelID: "PAAgent.Desktop"
+Name: "{autodesktop}\PA Agent"; Filename: "{app}\PA-Agent.exe"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\pa_agent\gui\assets\pa-agent.ico"; AppUserModelID: "PAAgent.Desktop"
 Name: "{group}\卸载 PA Agent"; Filename: "{uninstallexe}"
 
 [Run]

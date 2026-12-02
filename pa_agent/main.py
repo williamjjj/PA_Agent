@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 import sys
 
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
 logger = logging.getLogger(__name__)
@@ -12,7 +14,6 @@ logger = logging.getLogger(__name__)
 def main(argv: list[str] | None = None) -> int:
     import os
     if os.environ.get("PA_AGENT_MONITOR_CHILD_PID"):
-        from pathlib import Path
         from pa_agent.util.runtime_monitor import resource_sampler_main
         return resource_sampler_main(int(os.environ["PA_AGENT_MONITOR_CHILD_PID"]),
                                      Path(os.environ["PA_AGENT_MONITOR_DIR"]))
@@ -26,8 +27,14 @@ def main(argv: list[str] | None = None) -> int:
     log_startup_diagnostics()
 
     argv = list(sys.argv if argv is None else argv)
+    if sys.platform == "win32":
+        import ctypes
+
+        # Match installed shortcuts so the taskbar identifies PA Agent itself.
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PAAgent.Desktop")
     app = QApplication(argv)
     app.setApplicationName("PA Agent")
+    app.setWindowIcon(QIcon(str(Path(__file__).parent / "gui" / "assets" / "pa-agent.ico")))
 
     from pa_agent.gui.theme import apply_theme
     apply_theme(app)
@@ -40,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Update logging with the real API key now that settings are loaded
     if ctx.settings is not None:
-        from pa_agent.util.logging import configure_logging, update_api_key
+        from pa_agent.util.logging import configure_logging
         configure_logging(api_key=ctx.settings.provider.api_key)
         from pa_agent.util.crash_diagnostics import log_startup_diagnostics
         log_startup_diagnostics()
