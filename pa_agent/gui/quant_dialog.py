@@ -5,8 +5,8 @@ from pathlib import Path
 import threading
 
 from PyQt6.QtCore import QThread, pyqtSignal
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog,
-    QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
+from PyQt6.QtWidgets import (QComboBox, QDialog, QDoubleSpinBox, QFileDialog,
+    QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
     QProgressBar, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout)
 import pyqtgraph as pg
 
@@ -46,7 +46,7 @@ class QuantDialog(QDialog):
         self._target_bar_count = max(300, min(5000, settings.general.analysis_bar_count if settings else 3000))
         self._history_window = None
         root = QVBoxLayout(self)
-        self._status = QLabel("载入已收盘行情，或选择明确标注的模拟数据。")
+        self._status = QLabel("使用当前 PA 行情、获取其他数据源行情，或导入 CSV。")
         self._status.setWordWrap(True)
         root.addWidget(self._status)
         row = QHBoxLayout()
@@ -57,7 +57,7 @@ class QuantDialog(QDialog):
         self._tf.setCurrentText("1h")
         row.addWidget(QLabel("获取 / 导入品种")); row.addWidget(self._symbol)
         row.addWidget(QLabel("周期")); row.addWidget(self._tf)
-        for text, action in (("导入 CSV",self._import_csv),("载入模拟研究示例",self._demo),
+        for text, action in (("导入 CSV",self._import_csv),
                              ("打开历史结果",self._open_result),("导出完整结果",self._export)):
             button = QPushButton(text); button.clicked.connect(action); row.addWidget(button)
         root.addLayout(row)
@@ -168,10 +168,6 @@ class QuantDialog(QDialog):
             button.setEnabled(False)
         self._status.setText(f"目标 {self._target_bar_count} 根；重新获取行情后显示当前品种和周期的实际数量。")
 
-    def _demo(self):
-        from pa_agent.quant.local import demo_dataset
-        self._set_chart(demo_dataset())
-        self._market.setCurrentIndex(self._market.findData("continuous_spot"))
 
     def _market_changed(self):
         kind = self._market.currentData()

@@ -19,3 +19,11 @@ def test_reasoning_from_openai_choices_shape() -> None:
 def test_content_from_flat_shape() -> None:
     raw = {"content": '{"ok":true}', "reasoning_content": "x"}
     assert content_from_response(raw) == '{"ok":true}'
+
+
+def test_reasoning_prefers_top_level_when_both_present() -> None:
+    raw = {
+        "reasoning_content": "top",
+        "choices": [{"message": {"reasoning_content": "nested"}}],
+    }
+    assert reasoning_from_response(raw) == "top"

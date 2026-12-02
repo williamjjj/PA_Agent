@@ -106,7 +106,7 @@ class DecisionTreePanel(QWidget):
         path_wrap = QWidget()
         path_layout = QVBoxLayout(path_wrap)
         path_layout.setContentsMargins(0, 0, 0, 0)
-        path_title = QLabel("路径回放")
+        path_title = QLabel("决策路径")
         path_title.setStyleSheet(f"font-weight: bold; color: {T.ACCENT_PRIMARY};")
         path_layout.addWidget(path_title)
         path_sub = QLabel("阶段一闸门 → 阶段二策略（悬停节点可查看完整问题）")

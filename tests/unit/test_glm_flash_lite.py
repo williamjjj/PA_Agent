@@ -210,7 +210,6 @@ def test_tree_binding_and_both_qt_widgets(tmp_path):
     host = MagicMock()
     host._decision_tree_panel = tree
     host._decision_flow_viz_panel = flow
-    host._demo_mode = True
     try:
         MainWindow._bind_decision_tree(host, out, {"gate_trace": [{"node_id": "0.1", "answer": "是"}]})
         tree.resize(1100, 750)

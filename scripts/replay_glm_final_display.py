@@ -18,7 +18,7 @@ def main():
     parser.add_argument("record", type=Path)
     args = parser.parse_args()
     from pa_agent.ai.json_validator import JsonValidator, Ok
-    from pa_agent.demo.record_loader import frame_from_record_klines
+    from pa_agent.records.snapshot import frame_from_record_klines
     from scripts.smoke_glm_flash_lite import render_screenshots
     raw = args.record.read_bytes()
     r = json.loads(raw)

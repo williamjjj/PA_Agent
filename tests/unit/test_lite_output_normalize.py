@@ -147,7 +147,6 @@ def test_both_stages_get_readable_text_never_blank():
     host._prompt_files_panel = None
     host._stream_panel = AIStreamPanel()
     host._ctx = SimpleNamespace(settings=None)
-    host._demo_mode = True
     # Lite route does not pre-write empty stage headers.
     prompts = []
     panel = host._stream_panel
@@ -195,7 +194,6 @@ def test_main_window_record_ready_shows_readable_text_only():
     host._prompt_files_panel = None
     host._stream_panel = AIStreamPanel()
     host._ctx = SimpleNamespace(settings=None)
-    host._demo_mode = True  # stops before FreeChatSession; never network
     MainWindow._on_record_ready_impl(host, record)
     text = host._stream_panel._reasoning_edit.toPlainText()
     assert "最终决策" in text and "下一根K线预期" in text and "后续走势预期" in text

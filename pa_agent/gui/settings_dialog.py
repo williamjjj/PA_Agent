@@ -172,7 +172,7 @@ class SettingsDialog(QDialog):
         self._auto_resume_chart_check.setToolTip(
             "提交分析时图表会暂停刷新并冻结为已收盘 K 线；"
             "勾选后，分析结束（成功或校验失败但流程已跑完）将自动恢复实时刷新，"
-            "并重新显示最右侧未收盘空心 K 线。演示模式不受影响。"
+            "并重新显示最右侧未收盘空心 K 线。"
         )
         general_form.addRow("图表:", self._auto_resume_chart_check)
 
@@ -229,7 +229,7 @@ class SettingsDialog(QDialog):
         )
         self._alert_on_order_check.setToolTip(
             "当阶段二给出限价单、突破单或市价单时：播放系统提示音、弹出摘要对话框，"
-            "并切换到右侧「决策」标签页；不再自动进入「决策树可视化」播放演示。"
+            "并切换到右侧「决策」标签页；不再自动进入「决策树可视化」播放决策路径。"
             "勾选时会播放一次试听。"
         )
         self._alert_on_order_check.stateChanged.connect(self._on_alert_on_order_changed)
@@ -238,7 +238,7 @@ class SettingsDialog(QDialog):
         self._flow_auto_play_check = QCheckBox("决策树可视化生成后自动播放路径")
         self._flow_auto_play_check.setToolTip(
             "分析完成后自动切换到「决策树可视化」并播放路径动画。"
-            "若已开启「下单提醒」且本轮有下单机会，则优先走下单提醒，不播放演示。"
+            "若已开启「下单提醒」且本轮有下单机会，则优先走下单提醒，不播放决策路径。"
         )
         general_form.addRow("决策树播放:", self._flow_auto_play_check)
 

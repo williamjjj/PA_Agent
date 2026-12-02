@@ -125,7 +125,6 @@ class AIStreamPanel(QWidget):
         self._sending = False
         self._settings: Optional["Settings"] = None
         self._runtime_metadata: dict = {}
-        self._history_replay = False
 
         self._stage: str = ""
         self._reasoning_chars = 0
@@ -265,10 +264,6 @@ class AIStreamPanel(QWidget):
         if metadata != self._runtime_metadata:
             self._runtime_metadata = dict(metadata)
             self._refresh_mode_label()
-
-    def set_history_replay(self, enabled: bool) -> None:
-        """Distinguish display replay timing from the saved analysis duration."""
-        self._history_replay = enabled
 
     def _refresh_mode_label(self) -> None:
         if self._settings is None:
@@ -483,8 +478,7 @@ class AIStreamPanel(QWidget):
             detail = f"回答 {content_n:,} 字"
         else:
             detail = "无流式文本"
-        completion = "回放完成" if self._history_replay else "完成"
-        self._phase_label.setText(f"{title} — {completion} ({elapsed:.1f}s) · {detail}")
+        self._phase_label.setText(f"{title} — 完成 ({elapsed:.1f}s) · {detail}")
 
     def clear(self) -> None:
         self._reasoning_edit.clear()

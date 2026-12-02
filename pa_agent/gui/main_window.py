@@ -11,11 +11,9 @@ from PyQt6.QtGui import QAction, QCloseEvent, QShowEvent
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QFileDialog,
     QHBoxLayout,
     QLabel,
     QMainWindow,
-    QMenu,
     QMenuBar,
     QMessageBox,
     QPushButton,
@@ -306,12 +304,7 @@ class MainWindow(QMainWindow):
         self._last_analysis_record: Any = None
         self._last_analysis_frame: Any = None  # KlineFrame of the most recent analysis
         self._analysis_previous_record: Any = None  # incremental base record for chart continuity
-        self._demo_mode = False
-        self._demo_mode_kind: str | None = None  # manual | auto
-        self._demo_record_path: str | None = None
-        self._demo_replayer: Any = None
-        self._demo_auto_next_armed = False
-        self._demo_waiting_flow_playback = False
+        self._help_dialog = None
         self._startup_api_key_check_done = False
         self._startup_tv_connectivity_check_done = False
         self._symbol_switch_timer: QTimer | None = None
@@ -353,15 +346,6 @@ class MainWindow(QMainWindow):
         self._decision_tree_panel = self._ai_sidebar.decision_tree
         self._decision_flow_viz_panel = self._ai_sidebar.decision_flow_viz
 
-        # Auto demo: when flow playback ends, return to stream tab.
-        try:
-            self._decision_flow_viz_panel.playback_finished.connect(
-                self._on_demo_flow_playback_finished,
-                Qt.ConnectionType.UniqueConnection,
-            )
-        except Exception:  # noqa: BLE001
-            pass
-
         from pa_agent.gui.workbench_navigation import WorkbenchNavigation
 
         self._central = QWidget()
@@ -385,16 +369,10 @@ class MainWindow(QMainWindow):
         # ── Status bar ────────────────────────────────────────────────────────
         self._status_bar = QStatusBar()
         self.setStatusBar(self._status_bar)
-        self._demo_mode_label = QLabel("")
-        self._demo_mode_label.setStyleSheet(
-            "color: #e6b800; font-weight: 600; padding-left: 4px;"
-        )
-        self._demo_mode_label.hide()
-        self._status_bar.addWidget(self._demo_mode_label, 1)
         self._status_bar.showMessage("就绪")
         self._refresh_api_key_ui_state()
 
-        # ── Menu bar ─── 顶层直接触发按钮 + 演示模式下拉 ────────────────────
+        # ── Native menu bar ────────────────────────────────────────────
         menu_bar: QMenuBar = self.menuBar()  # type: ignore[assignment]
         # macOS 原生菜单栏只认 QMenu 下拉菜单，不认顶层 QAction，
         # 强制禁用原生菜单栏以保持跨平台一致的按钮式菜单栏体验。
@@ -439,19 +417,26 @@ class MainWindow(QMainWindow):
         review_action.triggered.connect(self._open_review_dialog)
         research_menu.addAction(review_action)
 
-        # 4. 演示模式 — 保留下拉菜单
-        demo_menu = menu_bar.addMenu("演示模式")
-        self._demo_manual_action = QAction("手动选择记录…", self)
-        self._demo_manual_action.triggered.connect(lambda: self._on_demo_menu_action("manual"))
-        demo_menu.addAction(self._demo_manual_action)
-        self._demo_auto_action = QAction("自动随机记录", self)
-        self._demo_auto_action.triggered.connect(lambda: self._on_demo_menu_action("auto"))
-        demo_menu.addAction(self._demo_auto_action)
-        demo_menu.addSeparator()
-        self._demo_exit_action = QAction("退出演示模式", self)
-        self._demo_exit_action.triggered.connect(self._exit_demo_mode)
-        self._demo_exit_action.setEnabled(False)
-        demo_menu.addAction(self._demo_exit_action)
+        help_menu = menu_bar.addMenu("帮助")
+        guide_action = QAction("使用指南", self)
+        guide_action.setShortcut("F1")
+        guide_action.triggered.connect(lambda: self._open_help("quickstart"))
+        help_menu.addAction(guide_action)
+        faq_action = QAction("常见问题", self)
+        faq_action.triggered.connect(lambda: self._open_help("faq-data"))
+        help_menu.addAction(faq_action)
+
+    def _open_help(self, topic_id: str = "quickstart") -> None:
+        """Keep one nonmodal help window alongside the workbench."""
+        from pa_agent.gui.help_dialog import HelpDialog
+
+        if self._help_dialog is None:
+            self._help_dialog = HelpDialog(parent=self, initial_topic=topic_id)
+        else:
+            self._help_dialog.select_topic(topic_id)
+        self._help_dialog.show()
+        self._help_dialog.raise_()
+        self._help_dialog.activateWindow()
 
     def _open_quant_dialog(self) -> None:
         from pa_agent.gui.quant_dialog import QuantDialog
@@ -469,7 +454,7 @@ class MainWindow(QMainWindow):
     def _open_analysis_export(self) -> None:
         from pa_agent.gui.export_dialog import AnalysisExportDialog
         dialog = AnalysisExportDialog(
-            self._last_analysis_record, current_path=self._demo_record_path if self._demo_mode else None,
+            self._last_analysis_record,
             settings=self._ctx.settings, running=self._analysis_in_progress, parent=self)
         dialog.exec()
 
@@ -498,9 +483,6 @@ class MainWindow(QMainWindow):
             return
         self._reload_data_source_choices()
         target = str(self._data_source_combo.currentData())
-        if getattr(self, "_demo_mode", False):
-            self._status_bar.showMessage("数据源已保存；退出演示模式后可选择并使用。")
-            return
         from pa_agent.data.factory import source_profile
         current = self._current_data_source_kind()
         profile_changed = source_profile(current, old_settings) != source_profile(current, self._ctx.settings)
@@ -745,10 +727,7 @@ class MainWindow(QMainWindow):
         self._incremental_submit_btn.clicked.connect(self._on_submit_incremental_analysis)
         self._incremental_submit_btn.hide()
 
-        # 演示模式按钮已移至左上角「设置」菜单，此处保留引用供内部逻辑使用（不加入 ctrl_layout）
-        self._demo_btn = QPushButton("演示模式")
-        self._demo_btn.setToolTip("用 records/pending 中已保存的分析记录回放界面")
-        self._demo_btn.clicked.connect(self._on_demo_mode_button)
+
 
         # 持续跟踪分析勾选框：勾选后有新K线收盘时自动开始新一轮分析
         # 每次启动强制为未勾选，避免程序启动时立即自动拉取数据
@@ -1140,10 +1119,7 @@ class MainWindow(QMainWindow):
 
     def _sync_tv_exchange_visibility(self) -> None:
         """Show exchange field only for TradingView, allow manual selection."""
-        visible = (
-            self._current_data_source_kind() == "tradingview"
-            and not getattr(self, "_demo_mode", False)
-        )
+        visible = self._current_data_source_kind() == "tradingview"
         for w in (
             getattr(self, "_tv_exchange_label", None),
             getattr(self, "_tv_exchange_combo", None),
@@ -1219,8 +1195,6 @@ class MainWindow(QMainWindow):
 
     def _on_tv_exchange_changed(self, _index: int = 0) -> None:
         if getattr(self, "_switching", False):
-            return
-        if getattr(self, "_demo_mode", False):
             return
         if self._current_data_source_kind() != "tradingview":
             return
@@ -1430,8 +1404,6 @@ class MainWindow(QMainWindow):
     def _on_data_source_combo_changed(self, index: int) -> None:
         """Switch K-line data source (MT5 / TradingView)."""
         if getattr(self, "_switching", False):
-            return
-        if getattr(self, "_demo_mode", False):
             return
         kind = self._data_source_combo.itemData(index)
         if kind is None:
@@ -1717,11 +1689,6 @@ class MainWindow(QMainWindow):
         label = getattr(self, "_history_window_label", None)
         if label is None:
             return
-        if getattr(self, "_demo_mode", False):
-            count = getattr(self, "_demo_snapshot_bar_count", 0)
-            label.setText(f"历史回放 · {count} 根已收盘 K 线")
-            label.setStyleSheet("")
-            return
         window = self._current_history_window()
         settings = getattr(self._ctx, "settings", None)
         target = settings.general.analysis_bar_count if settings else 3000
@@ -1886,8 +1853,6 @@ class MainWindow(QMainWindow):
 
     def _maybe_auto_resume_chart_after_analysis(self) -> bool:
         """Resume live chart refresh after analysis if settings allow."""
-        if getattr(self, "_demo_mode", False):
-            return False
         if not self._auto_resume_chart_after_analysis_enabled():
             return False
         if not self._chart_refresh_paused:
@@ -2279,8 +2244,6 @@ class MainWindow(QMainWindow):
         """
         if self._switching:
             return  # Prevent re-entrant calls
-        if getattr(self, "_demo_mode", False):
-            return
 
         self._clear_pending_bar_close_wait()
 
@@ -2479,7 +2442,6 @@ class MainWindow(QMainWindow):
                 not self._analysis_in_progress
                 and not self._pending_submit_after_close
                 and not getattr(self, "_switching", False)
-                and not getattr(self, "_demo_mode", False)
             ):
                 self._begin_submit_analysis(force_incremental=False)
         else:
@@ -2570,16 +2532,8 @@ class MainWindow(QMainWindow):
         bar_count = (window["actual_bars"] if window and window["actual_bars"] >= 2
                      else self._pending_submit_bar_count)
         force_incremental = self._pending_force_incremental
-        leaving_demo = self._demo_mode
-        if leaving_demo:
-            self._exit_demo_mode(silent=True)
         self._clear_pending_bar_close_wait()
-        submit_hint = "提交增量分析" if force_incremental else "提交分析"
-        if leaving_demo:
-            self._status_bar.showMessage(
-                f"最新K线已收盘，已退出演示模式，正在{submit_hint}…"
-            )
-        elif force_incremental:
+        if force_incremental:
             self._status_bar.showMessage("最新K线已收盘，正在提交增量分析…")
         else:
             self._status_bar.showMessage("最新K线已收盘，正在提交分析…")
@@ -2663,23 +2617,6 @@ class MainWindow(QMainWindow):
                 f"等待当前K线收盘…（{ts_hint}，收盘后将自动{submit_hint}）"
             )
         return True
-
-    def _on_demo_mode_button(self) -> None:
-        """Enter demo mode (manual/auto) or exit if already active."""
-        if self._demo_mode:
-            self._exit_demo_mode()
-            return
-        menu = QMenu(self)
-        menu.addAction("手动选择记录…", lambda: self._start_demo_mode("manual"))
-        menu.addAction("自动随机记录", lambda: self._start_demo_mode("auto"))
-        menu.exec(self._demo_btn.mapToGlobal(self._demo_btn.rect().bottomLeft()))
-
-    def _on_demo_menu_action(self, mode: str) -> None:
-        """Handle demo mode selection from the Settings menu."""
-        if self._demo_mode:
-            self._exit_demo_mode()
-        else:
-            self._start_demo_mode(mode)
 
     def _on_keep_analysis_checkbox_changed(self, _state: int) -> None:
         """Handle keep-analysis checkbox state change.
@@ -2806,8 +2743,6 @@ class MainWindow(QMainWindow):
         if self._pending_submit_after_close:
             logger.debug("持续跟踪分析：跳过（等待K线收盘中）")
             return
-        if getattr(self, "_demo_mode", False):
-            return
         if not bars or len(bars) < 2:
             logger.warning("持续跟踪分析：跳过（bars 数量不足，len=%d）", len(bars) if bars else 0)
             return
@@ -2893,302 +2828,6 @@ class MainWindow(QMainWindow):
                 )
         except Exception as exc:  # noqa: BLE001
             logger.warning("_check_keep_analysis error: %s", exc, exc_info=True)
-
-    def _start_demo_mode(self, mode: str) -> None:
-        """Load a pending JSON record and replay it through the UI."""
-        from pathlib import Path
-
-        from pa_agent.config.paths import RECORDS_PENDING_DIR
-        from pa_agent.demo.record_loader import (
-            is_demo_playable,
-            pick_playable_demo_record,
-            try_load_analysis_record,
-        )
-
-        self._demo_mode_kind = str(mode)
-        self._demo_auto_next_armed = False
-
-        skipped_note = ""
-        if mode == "manual":
-            start_dir = str(RECORDS_PENDING_DIR)
-            path_str, _ = QFileDialog.getOpenFileName(
-                self,
-                "选择演示记录",
-                start_dir,
-                "分析记录 (*.json);;所有文件 (*.*)",
-            )
-            if not path_str:
-                return
-            path = Path(path_str)
-            record = try_load_analysis_record(path)
-            if record is None or not is_demo_playable(record):
-                alt = pick_playable_demo_record(exclude=path)
-                if alt is None:
-                    QMessageBox.warning(
-                        self,
-                        "演示模式",
-                        "所选记录无法读取或缺少阶段结果，且目录中没有其它可用记录。",
-                    )
-                    return
-                skipped_note = path.name
-                path, record = alt
-        else:
-            path, record = self._try_load_random_demo_record()
-            if record is None:
-                QMessageBox.warning(
-                    self,
-                    "演示模式",
-                    f"未找到可读取的演示记录（已跳过损坏或不完整的文件）：\n{RECORDS_PENDING_DIR}",
-                )
-                return
-
-        if skipped_note:
-            QMessageBox.information(
-                self,
-                "演示模式",
-                f"已跳过无法使用的记录「{skipped_note}」，\n"
-                f"改用：{path.name}",
-            )
-
-        self._enter_demo_mode(path, record)
-
-    def _try_load_random_demo_record(self) -> tuple[Any, Any] | tuple[None, None]:
-        """Return (path, record) for a random playable pending record, or (None, None)."""
-        from pa_agent.demo.record_loader import pick_playable_demo_record
-
-        last = self._demo_record_path or None
-        picked = pick_playable_demo_record(exclude=last)
-        if picked is not None:
-            return picked
-        if last:
-            return pick_playable_demo_record(exclude=None) or (None, None)
-        return None, None
-
-    def _schedule_next_auto_demo(self, *, delay_ms: int = 650) -> None:
-        """In auto demo mode, schedule the next random record replay."""
-        from PyQt6.QtCore import QTimer
-
-        if not self._demo_mode or self._demo_mode_kind != "auto":
-            return
-        if self._demo_auto_next_armed:
-            return
-        self._demo_auto_next_armed = True
-
-        def _go() -> None:
-            self._demo_auto_next_armed = False
-            if not self._demo_mode or self._demo_mode_kind != "auto":
-                return
-            path, record = self._try_load_random_demo_record()
-            if path is None or record is None:
-                self._status_bar.showMessage("自动演示：未找到可用记录，已停止")
-                self._exit_demo_mode()
-                return
-            self._enter_demo_mode(path, record)
-
-        QTimer.singleShot(max(60, int(delay_ms)), _go)
-
-    def _enter_demo_mode(
-        self,
-        path: Any,
-        record: Any,
-        *,
-        _skip_retry: int = 0,
-    ) -> None:
-        """Switch UI into demo state and start timed replay."""
-        from pathlib import Path
-
-        from pa_agent.demo.record_loader import frame_from_record_klines
-        from pa_agent.demo.replayer import DemoReplayer
-
-        if self._worker is not None and self._worker.isRunning():
-            self._cancel_analysis_worker()
-
-        # When auto-chaining records, we reuse the same demo "kind".
-        prev_kind = self._demo_mode_kind
-        self._exit_demo_mode(silent=True)
-        self._demo_mode_kind = prev_kind
-
-        self._demo_mode = True
-        self._demo_record_path = str(Path(path))
-        self._demo_btn.setText("退出演示模式")
-        # 同步菜单项状态
-        if hasattr(self, "_demo_exit_action"):
-            self._demo_exit_action.setEnabled(True)
-        if hasattr(self, "_demo_manual_action"):
-            self._demo_manual_action.setEnabled(False)
-        if hasattr(self, "_demo_auto_action"):
-            self._demo_auto_action.setEnabled(False)
-        ds_combo = getattr(self, "_data_source_combo", None)
-        if ds_combo is not None:
-            ds_combo.setEnabled(False)
-        self._sync_tv_exchange_visibility()
-
-        meta = record.meta
-        self._symbol_combo.blockSignals(True)
-        self._tf_combo.blockSignals(True)
-        try:
-            self._symbol_combo.setCurrentText(meta.symbol)
-            self._tf_combo.setCurrentText(meta.timeframe)
-        finally:
-            self._symbol_combo.blockSignals(False)
-            self._tf_combo.blockSignals(False)
-
-        try:
-            frame = frame_from_record_klines(
-                record.kline_data,
-                symbol=meta.symbol,
-                timeframe=meta.timeframe,
-                snapshot_ts_local_ms=meta.timestamp_local_ms,
-            )
-        except Exception as exc:  # noqa: BLE001
-            self._exit_demo_mode(silent=True)
-            if _skip_retry < 8:
-                alt = self._try_load_random_demo_record()
-                if alt[0] is not None and str(alt[0]) != str(path):
-                    self._demo_mode_kind = prev_kind
-                    self._enter_demo_mode(alt[0], alt[1], _skip_retry=_skip_retry + 1)
-                    return
-            QMessageBox.warning(
-                self,
-                "演示模式",
-                f"无法构建 K 线快照，已跳过该记录：\n{Path(path).name}\n{exc}",
-            )
-            return
-
-        # New record may use a different symbol/TF; drop previous trade overlays first.
-        self._chart_widget.reset()
-        self._chart_widget.set_frame(frame, fit_view=True)
-        self._demo_snapshot_bar_count = sum(bar.closed for bar in frame.bars)
-        self._update_history_window_label()
-        self._set_chart_refresh_paused(True)
-        self._analysis_in_progress = True
-        self._update_submit_button_state()
-
-        name = Path(path).name
-        self._demo_mode_label.setText(f"当前为演示模式 · {name}")
-        self._demo_mode_label.show()
-        self._status_bar.showMessage(f"演示回放中… ({name})")
-        self._decision_badge.setText("演示中…")
-
-        self._ai_sidebar.focus_stream()
-        panel = self._stream_panel
-        panel.set_history_replay(True)
-        panel.clear()
-        panel.on_analysis_started()
-        panel.set_input_enabled(False)
-        self._debug_widget.clear()
-        self._decision_tree_panel.clear()
-        self._decision_flow_viz_panel.clear()
-        self._decision_panel.clear()
-        self._future_trend_panel.clear()
-
-        from pa_agent.ai.prompt_assembler import stage1_prompt_txt_files
-
-        self._prompt_files_panel.clear()
-        self._prompt_files_panel.set_stage1_files(stage1_prompt_txt_files())
-        self._prompt_files_panel.set_extras(stage1_builtin=True)
-
-        self._demo_replayer = DemoReplayer(record, parent=self)
-        self._demo_replayer.status_update.connect(self._on_status_update)
-        self._demo_replayer.finished.connect(self._on_analysis_finished)
-        self._demo_replayer.record_ready.connect(self._on_record_ready)
-        self._demo_replayer.stage_prompt_ready.connect(panel.on_stage_prompt_ready)
-        self._demo_replayer.reasoning_token.connect(panel.on_reasoning_token)
-        self._demo_replayer.content_token.connect(panel.on_content_token)
-        self._demo_replayer.stage2_files_ready.connect(self._on_stage2_files_ready)
-        self._demo_replayer.replay_finished.connect(self._on_demo_replay_done)
-        self._demo_replayer.start()
-
-    def _on_demo_replay_done(self) -> None:
-        """End demo analysis-in-progress state after replay completes."""
-        from pathlib import Path
-        from PyQt6.QtCore import QTimer
-
-        self._analysis_in_progress = False
-        self._update_submit_button_state()
-        if self._demo_mode:
-            name = Path(self._demo_record_path).name if self._demo_record_path else ""
-            self._status_bar.showMessage(f"演示回放完成 · {name}")
-        panel = getattr(self, "_stream_panel", None)
-        if panel is not None:
-            panel.set_input_enabled(False)
-        self._flow_bar.set_step_status(4, "idle")
-        self._flow_bar.set_step_caption(4, "历史只读")
-        if self._demo_mode and self._demo_mode_kind == "auto":
-            # Wait for decision-flow playback to complete before switching records.
-            self._demo_waiting_flow_playback = True
-
-            def _fallback_if_no_flow_started() -> None:
-                if not self._demo_mode or self._demo_mode_kind != "auto":
-                    return
-                if not self._demo_waiting_flow_playback:
-                    return
-                flow = getattr(self, "_decision_flow_viz_panel", None)
-                if flow is not None and getattr(flow, "is_playing", None) and flow.is_playing():
-                    return
-                # No playback started (no path), proceed to next record.
-                self._demo_waiting_flow_playback = False
-                self._status_bar.showMessage("自动演示：准备下一条…")
-                self._schedule_next_auto_demo()
-
-            # Give _present_decision_flow_playback() a moment to start play_path().
-            QTimer.singleShot(450, _fallback_if_no_flow_started)
-
-    def _on_demo_flow_playback_finished(self) -> None:
-        """After flow-viz playback completes, return to stream in auto demo mode."""
-        if not getattr(self, "_demo_mode", False):
-            return
-        if getattr(self, "_demo_mode_kind", None) != "auto":
-            return
-        sidebar = getattr(self, "_ai_sidebar", None)
-        if sidebar is not None:
-            sidebar.focus_stream()
-        if getattr(self, "_demo_waiting_flow_playback", False):
-            self._demo_waiting_flow_playback = False
-            self._status_bar.showMessage("自动演示：准备下一条…")
-            self._schedule_next_auto_demo()
-
-    def _exit_demo_mode(self, *, silent: bool = False) -> None:
-        """Leave demo mode and restore live controls."""
-
-        self._demo_auto_next_armed = False
-        self._demo_waiting_flow_playback = False
-        if self._demo_replayer is not None:
-            self._demo_replayer.stop()
-            self._demo_replayer.deleteLater()
-            self._demo_replayer = None
-
-        was_demo = self._demo_mode
-        self._demo_mode = False
-        self._demo_snapshot_bar_count = 0
-        self._stream_panel.set_history_replay(False)
-        self._demo_mode_kind = None
-        self._demo_record_path = None
-        self._demo_btn.setText("演示模式")
-        # 同步菜单项状态
-        if hasattr(self, "_demo_exit_action"):
-            self._demo_exit_action.setEnabled(False)
-        if hasattr(self, "_demo_manual_action"):
-            self._demo_manual_action.setEnabled(True)
-        if hasattr(self, "_demo_auto_action"):
-            self._demo_auto_action.setEnabled(True)
-        ds_combo = getattr(self, "_data_source_combo", None)
-        if ds_combo is not None:
-            ds_combo.setEnabled(True)
-        self._sync_tv_exchange_visibility()
-        self._demo_mode_label.hide()
-        self._analysis_in_progress = False
-        self._set_chart_refresh_paused(False)
-        self._update_submit_button_state()
-        self._decision_badge.setText("")
-        self._update_history_window_label()
-
-        if was_demo and not silent:
-            if hasattr(self, "_chart_widget"):
-                self._chart_widget.reset()
-                self._chart_widget.request_fit_on_next_render()
-            self._status_bar.showMessage("已退出演示模式")
-            self._refresh_chart_once()
 
     def _on_submit_analysis(self) -> None:
         """Handle the '提交分析' / '增量分析' button click.
@@ -3767,8 +3406,6 @@ class MainWindow(QMainWindow):
                 cooldown_bars=cooldown,
             )
             self._chart_widget.set_decision(chart_decision)
-            if getattr(self, "_demo_mode", False):
-                self._chart_widget.fit_view()
             stance = None
             if self._ctx.settings is not None:
                 stance = getattr(self._ctx.settings.general, "decision_stance", None)
@@ -3786,8 +3423,6 @@ class MainWindow(QMainWindow):
             if self._maybe_alert_order_opportunity(inner):
                 self._spawn_post_order_followup(inner, decision)
 
-            elif getattr(self, "_demo_mode", False):
-                self._present_decision_flow_playback(force_play=True)
 
             # ── FlowBar: mark Stage 2 done ────────────────────────────────────
             flow = getattr(self, "_flow_bar", None)
@@ -4263,35 +3898,6 @@ class MainWindow(QMainWindow):
                 if s2_hit_pct is not None and hasattr(panel, "set_stage_cache_hit"):
                     panel.set_stage_cache_hit("stage2", s2_hit_pct)
 
-            if getattr(self, "_demo_mode", False):
-                panel.on_record_saved()
-                panel.set_input_enabled(False)
-                usage_total = getattr(record, "usage_total", {}) or {}
-                if usage_total:
-                    settings = getattr(self._ctx, "settings", None)
-                    context_window = 1_000_000
-                    if settings is not None:
-                        context_window = (
-                            getattr(settings.provider, "context_window", 1_000_000)
-                            or 1_000_000
-                        )
-                    prompt_tokens = usage_total.get("prompt_tokens", 0)
-                    cached_tokens = usage_total.get("cached_prompt_tokens", 0)
-                    completion_tokens = usage_total.get("completion_tokens", 0)
-                    total_tokens = usage_total.get("total_tokens", 0) or (
-                        prompt_tokens + completion_tokens
-                    )
-                    panel.update_token_display(
-                        {
-                            "context_used": total_tokens,
-                            "context_window": context_window,
-                            "total_input": prompt_tokens,
-                            "total_cached_input": cached_tokens,
-                            "cache_usage_reported": usage_total.get("cache_usage_reported"),
-                            "total_output": completion_tokens,
-                        }
-                    )
-                return
 
             # ── Create FreeChatSession and wire to stream panel ───────────────
             try:
@@ -4385,10 +3991,7 @@ class MainWindow(QMainWindow):
                 and isinstance(decision_inner, dict)
                 and self._has_order_opportunity(decision_inner)
             )
-            # 演示模式：等 finished 回调后再切「决策树可视化」，与真实流式结束顺序一致
-            if getattr(self, "_demo_mode", False):
-                pass
-            elif skip_flow_viz:
+            if skip_flow_viz:
                 pass
             elif flow_viz.should_auto_play_after_load():
                 self._present_decision_flow_playback(force_play=False)
@@ -4590,6 +4193,9 @@ class MainWindow(QMainWindow):
             self._status_bar.showMessage("正在结束后台任务并关闭…")
             QTimer.singleShot(50, self.close)
             return
+        help_dialog = getattr(self, "_help_dialog", None)
+        if help_dialog is not None:
+            help_dialog.close()
         super().closeEvent(event)
 
     def showEvent(self, event: QShowEvent | None) -> None:
@@ -4772,8 +4378,6 @@ class MainWindow(QMainWindow):
         """Human-readable reason when submit is disabled, or None if allowed."""
         if not self._has_api_key_configured():
             return "分析方式尚未就绪，请在「AI 模型」选择本地 agent 或配置 API"
-        if self._demo_mode:
-            return "演示模式中，请退出演示后再提交真实分析"
         if self._analysis_in_progress:
             return "分析进行中"
         if any(_qobject_alive(w) and w.isRunning() for w in getattr(self, "_zombie_workers", [])):

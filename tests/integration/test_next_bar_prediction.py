@@ -238,7 +238,7 @@ def test_save_full_round_trip(
     assert pred["direction"] == "bullish"
 
 
-def test_demo_mode_replays_legacy_record(
+def test_legacy_record_without_prediction_renders(
     frame, pending_writer, assembler, exp_reader
 ):
     """Legacy record without prediction must not crash FutureTrendPanel (R10.1)."""

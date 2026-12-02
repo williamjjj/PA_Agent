@@ -23,13 +23,15 @@
 
 ---
 
-## 本地增强版（1.68.7）
+## 本地增强版（1.69.2）
+
+新增 **帮助 → 使用指南 / 常见问题**，按 **F1** 即可打开。18 个离线主题支持全文搜索、内部跳转、字号调整、复制以及打开当前数据和日志目录。完整说明见 [桌面使用指南与常见问题](docs/desktop-user-guide.md)。桌面演示回放和量化模拟示例入口已移除，历史记录继续通过“导出分析”查看并保存。
 
 新增 **导出分析**：从当前或历史记录导出最终结论、各阶段结果、策略与节点路径、资讯、追问、提示词和逐次返回，支持 ZIP、HTML、Markdown、JSON。[导出使用说明](docs/ANALYSIS_EXPORT.md)。
 
 新增 **管理数据源** 与 **资讯与 MCP**：启用股票/期货行情，添加币安、OKX、CSV、自定义 API，以及金十/东方财富妙想 MCP；资讯可选择附加到 Codex 分析，并保留来源记录。使用说明见 [数据源与资讯接入](docs/DATA_SOURCES.md)。
 
-[下载安装包与绿色版](https://github.com/williamjjj/PA_Agent/releases/tag/desktop-1.68.7-20261202) · [数据源验收记录](docs/DATA_SOURCES_VALIDATION_20261105.md) · [数据源功能说明](docs/DATA_SOURCES.md)
+[下载安装包与绿色版](https://github.com/williamjjj/PA_Agent/releases/tag/desktop-1.69.2-20261203) · [数据源验收记录](docs/DATA_SOURCES_VALIDATION_20261105.md) · [数据源功能说明](docs/DATA_SOURCES.md)
 
 此分支以 `williamjjj/PA_Agent` 的 `222badb`（1.68）为基础，并移植
 `codex/web-multiuser-vercel` 的 AlphaGPT 因果因子、历史回测和 CPU 公式搜索。
@@ -76,7 +78,7 @@
 
 ## 详细说明
 
-完整操作界面说明见 [`PA_Agent使用文档.md`](PA_Agent使用文档.md)，配置字段说明见 [`config/README.md`](config/README.md)。
+当前桌面操作与常见问题见 [桌面使用指南](docs/desktop-user-guide.md)，详细机制见 [`PA_Agent使用文档.md`](PA_Agent使用文档.md)，配置字段说明见 [`config/README.md`](config/README.md)。
 
 ---
 

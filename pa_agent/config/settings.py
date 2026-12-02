@@ -95,7 +95,7 @@ class GeneralSettings(BaseModel):
     last_timeframe: str = "15m"
     decision_flow_auto_play: bool = True
     decision_flow_play_seconds: int = 50
-    #: 阶段二给出限价/突破/市价单时：警报音、弹窗，并自动切到「决策」页（跳过决策树可视化演示）
+    #: 阶段二给出限价/突破/市价单时：警报音、弹窗，并自动切到「决策」页（跳过决策路径动画）
     alert_on_order_opportunity: bool = True
     incremental_max_new_bars: int = Field(default=10, ge=0, le=500)
     #: 阶段二交易倾向：balanced=默认；conservative/aggressive 逐级调整下单意愿

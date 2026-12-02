@@ -18,7 +18,7 @@ for package in ('pa-agent', 'tiktoken', 'openai', 'jsonschema', 'jsonschema-spec
 hiddenimports = collect_submodules('pa_agent') + collect_submodules('tiktoken_ext')
 hiddenimports += ['tvDatafeed','MetaTrader5','win32api','win32job','win32crypt',
                   'numpy','pandas','pyqtgraph','akshare','baostock','tushare','yfinance']
-exclude = ['PySide6','PyQt5','PyQt6.QtWebEngineWidgets','PyQt6.QtWebEngineCore',
+exclude = ['pa_agent.demo','PySide6','PyQt5','PyQt6.QtWebEngineWidgets','PyQt6.QtWebEngineCore',
            'IPython','notebook','jupyter','matplotlib','scipy','pytest','hypothesis','tkinter']
 a = Analysis([str(root/'packaging/gui_entry.py'), str(root/'packaging/cli_entry.py')],
              pathex=[str(root)], binaries=[], datas=datas, hiddenimports=hiddenimports,

@@ -118,7 +118,7 @@ def main():
         import copy
         import hashlib
         from pa_agent.ai.local_cycle_forecast import fill_cycle_probabilities
-        from pa_agent.demo.record_loader import frame_from_record_klines
+        from pa_agent.records.snapshot import frame_from_record_klines
         raw = args.cycle_preview.read_bytes()
         sample = json.loads(raw)
         frame = frame_from_record_klines(sample["kline_data"], symbol=sample["meta"]["symbol"],
@@ -151,7 +151,7 @@ def main():
     from pa_agent.ai.glm_flash_lite import is_glm_flash
     from pa_agent.ai.deepseek_client import DeepSeekClient
     from pa_agent.ai.json_validator import JsonValidator
-    from pa_agent.demo.record_loader import frame_from_record_klines
+    from pa_agent.records.snapshot import frame_from_record_klines
     from pa_agent.orchestrator.two_stage import TwoStageOrchestrator
     from pa_agent.util.threading import CancelToken
 
