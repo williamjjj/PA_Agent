@@ -63,6 +63,10 @@ class CandleSeriesItem(pg.GraphicsObject):
     def boundingRect(self) -> QRectF:
         return self._bounds
 
+    def refresh_palette(self) -> None:
+        self._blocks.clear()
+        self.set_bars(self.bars)
+
     def paint(self, painter, option, widget=None) -> None:
         exposed = option.exposedRect
         for _, picture, start, end in self._blocks:

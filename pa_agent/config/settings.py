@@ -2,7 +2,7 @@
 from __future__ import annotations
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 from pa_agent.data.source_config import SourcesSettings
 
 DecisionStance = Literal["conservative", "balanced", "aggressive", "extreme_aggressive"]
@@ -16,20 +16,24 @@ class AIProviderSettings(BaseModel):
     """AI provider connection and behaviour settings."""
     model_config = ConfigDict(extra="ignore")
 
-    backend: Literal["api", "codex", "workbuddy", "hermes"] = "api"
+    backend: Literal["api", "codex", "workbuddy", "hermes", "dsh", "trae"] = "api"
+    provider_id: str = "auto"
+    api_profiles: dict[str, dict[str, str]] = Field(default_factory=dict)
+    api_speed: Literal["follow", "standard", "priority", "flex"] = "follow"
     harness_executable: str = ""
     harness_model: str = ""
     harness_config_dir: str = ""
     harness_profiles: dict[str, dict[str, str]] = Field(default_factory=dict)
     harness_timeout_seconds: int = Field(default=600, ge=10, le=3600)
     codex_speed: Literal["follow", "standard", "fast"] = "follow"
+    harness_reasoning_effort: str = "follow"
 
     model: str = "deepseek-flash"
     base_url: str = "https://api.deepseek.com"
     api_key: str = ""
     api_key_encrypted: str = ""
     thinking: bool = True
-    reasoning_effort: Literal["low", "medium", "high", "max"] = "low"
+    reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] = "low"
     context_window: int = 2_000_000
     #: 备用 provider 链。主通道任何普通异常（非用户取消）都按顺序尝试；
     #: 每个元素是完整的 provider 配置。嵌套的 fallbacks 会被 extra="ignore" 丢弃，
@@ -53,6 +57,10 @@ class PromptSettings(BaseModel):
     experience_max_chars_per_entry: int = Field(default=400, ge=100, le=4000)
     #: Inject pattern判定表 + 速查 brief into Stage 1 user prompt (reduces missed tags).
     stage1_inject_pattern_briefs: bool = True
+    #: Place identical complete market tables before stage-specific instructions.
+    market_data_first: bool = True
+    #: Lossless base-table plus changed-row overlays; full remains the default.
+    incremental_context_mode: Literal["full", "cached_delta"] = "full"
 
 
 class ValidationSettings(BaseModel):
@@ -83,6 +91,13 @@ class GeneralSettings(BaseModel):
     analysis_bar_count: int = Field(default=3000, ge=2, le=5000)
     auto_history_limit: bool = True
     chart_preferences: dict = Field(default_factory=dict)
+    theme_mode: Literal["dark", "light", "system"] = "system"
+    analysis_timeframes: list[str] = Field(default_factory=list)
+    watchlist: list[dict] = Field(default_factory=list)
+    news_auto_refresh: bool = True
+    news_auto_attach: bool = True
+    news_refresh_seconds: int = Field(default=120, ge=30, le=3600)
+    news_max_age_seconds: int = Field(default=300, ge=30, le=3600)
     auto_review_enabled: bool = True
     refresh_interval_ms: int = 1000
     context_warning_threshold_pct: float = 99_999_999.0
@@ -137,29 +152,6 @@ class GeneralSettings(BaseModel):
         return v
 
 
-_FEISHU_CONFIG_KEYS = (
-    "enabled",
-    "webhook_url",
-    "secret",
-    "app_id",
-    "app_secret",
-    "notify_on_order_only",
-)
-
-
-class FeishuSettings(BaseModel):
-    """Feishu bot notification settings (persisted in settings.json)."""
-    model_config = ConfigDict(extra="ignore")
-
-    enabled: bool = True
-    webhook_url: str = ""
-    secret: str = ""
-    app_id: str = ""
-    app_secret: str = ""
-    #: True = only push when there is an order opportunity.
-    notify_on_order_only: bool = True
-
-
 class TushareSettings(BaseModel):
     """Tushare Pro data source settings (persisted in ignored settings.json)."""
     model_config = ConfigDict(extra="ignore")
@@ -194,11 +186,11 @@ class Settings(BaseModel):
     general: GeneralSettings = Field(default_factory=GeneralSettings)
     prompt: PromptSettings = Field(default_factory=PromptSettings)
     validation: ValidationSettings = Field(default_factory=ValidationSettings)
-    feishu: FeishuSettings = Field(default_factory=FeishuSettings)
     pushplus: PushPlusSettings = Field(default_factory=PushPlusSettings)
     tushare: TushareSettings = Field(default_factory=TushareSettings)
     tradingview: TradingViewSettings = Field(default_factory=TradingViewSettings)
     data_sources: SourcesSettings = Field(default_factory=SourcesSettings)
+    _unreadable_secrets: dict = PrivateAttr(default_factory=dict)
 
 
 
@@ -228,37 +220,6 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
-def _migrate_legacy_feishu_json(raw: dict, settings_path: Path) -> bool:
-    """Merge legacy config/feishu.json into settings.feishu when needed."""
-    legacy_path = settings_path.parent / "feishu.json"
-    if not legacy_path.exists():
-        return False
-
-    feishu = raw.setdefault("feishu", {})
-    if (feishu.get("webhook_url") or "").strip():
-        return False
-
-    try:
-        legacy = json.loads(legacy_path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError) as exc:
-        logger.warning("legacy feishu.json unreadable (%s); skipping migration", exc)
-        return False
-
-    migrated = False
-    for key in _FEISHU_CONFIG_KEYS:
-        if key not in legacy:
-            continue
-        value = legacy.get(key)
-        if value in (None, ""):
-            continue
-        if feishu.get(key) in (None, ""):
-            feishu[key] = value
-            migrated = True
-    if migrated:
-        logger.info("Migrated Feishu config from %s into settings.json", legacy_path)
-    return migrated
-
-
 def load_settings(path: Path | None = None) -> "Settings":
     """Load settings from *path* (default: SETTINGS_JSON_PATH).
 
@@ -279,6 +240,12 @@ def load_settings(path: Path | None = None) -> "Settings":
         logger.warning("settings.json unreadable (%s); using defaults", exc)
         return Settings()
 
+    from pa_agent.config.secret_store import decode_credentials
+
+    raw, locked_secrets = decode_credentials(raw, path.parent)
+    if locked_secrets:
+        logger.warning("%s credential fields need re-entry for this operating-system account", len(locked_secrets))
+
     # Migrate legacy field names
     general = raw.get("general", {})
     if "cost_warning_threshold_pct" in general and "context_warning_threshold_pct" not in general:
@@ -297,15 +264,14 @@ def load_settings(path: Path | None = None) -> "Settings":
     # Migrate legacy encrypted key: drop it, api_key already in provider dict
     raw.setdefault("provider", {}).setdefault("api_key", "")
 
-    migrated_feishu = _migrate_legacy_feishu_json(raw, path)
     settings = Settings.model_validate(raw)
-    dirty = migrated_feishu
+    settings._unreadable_secrets = locked_secrets
+    dirty = False
     if settings.pushplus.enabled and not settings.pushplus.token.strip():
         if not (os.environ.get("PUSHPLUS_TOKEN") or "").strip():
             settings.pushplus.enabled = False
             logger.info(
-                "PushPlus enabled but token empty — auto-disabled "
-                "(Feishu notifications unaffected)"
+                "PushPlus enabled but token empty — auto-disabled"
             )
             dirty = True
     if dirty:
@@ -320,6 +286,12 @@ def save_settings(settings: "Settings", path: Path | None = None) -> None:
     path = path or SETTINGS_JSON_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    data = settings.model_dump()
+    from pa_agent.config.secret_store import encode_credentials
+    import tempfile
 
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    data = encode_credentials(settings.model_dump(), path.parent, settings._unreadable_secrets)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent,
+                                     prefix=".pa-settings-", suffix=".tmp", delete=False) as stream:
+        json.dump(data, stream, ensure_ascii=False, indent=2)
+        temporary = stream.name
+    os.replace(temporary, path)

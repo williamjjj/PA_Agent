@@ -44,6 +44,10 @@ class ReviewStore:
                 CREATE TABLE IF NOT EXISTS summaries (
                     id TEXT PRIMARY KEY, key TEXT NOT NULL, created INTEGER NOT NULL, payload TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS summary_stream ON summaries(key, created);
+                CREATE TABLE IF NOT EXISTS outcomes (
+                    id TEXT PRIMARY KEY, key TEXT NOT NULL, created INTEGER NOT NULL,
+                    pending INTEGER NOT NULL, payload TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS outcome_stream ON outcomes(key, pending, created);
             """)
 
     def _connect(self):
@@ -60,8 +64,7 @@ class ReviewStore:
 
     def evaluate(self, frame, context, *, as_of_ms=None):
         """Use new closed-bar endpoints available at the next analysis submission."""
-        from pa_agent.quant.quant import _bar_end_ms
-        from pa_agent.quant.markets import infer_market
+        from pa_agent.data.markets import bar_end_ms as _bar_end_ms, infer_market
 
         now = int(time.time() * 1000) if as_of_ms is None else as_of_ms
         key, identity = market_key(frame.symbol, frame.timeframe, context)
@@ -96,6 +99,8 @@ class ReviewStore:
                 "prediction_basis": pending["prediction_basis"], "expected_direction": expected,
                 "actual_direction": actual, "direction_agrees": actual == expected if expected is not None else None,
                 "reference_price": reference, "reference_quote_at_ms": pending["quote_at_ms"],
+                "reference_quote": pending.get("reference_quote", {"price": reference,
+                                            "observed_at_ms": pending["quote_at_ms"]}),
                 "analysis_completed_at_ms": pending["completed_at_ms"], "evaluated_at_ms": now,
                 "first_bar_ts": eligible[0].ts_open, "last_bar_ts": eligible[-1].ts_open,
                 "new_closed_bars": len(eligible), "last_close": eligible[-1].close,
@@ -122,9 +127,15 @@ class ReviewStore:
         agreement = sum(r["direction_agrees"] for r in scored)
         wrong_bull = sum(r["expected_direction"] == 1 and r["actual_direction"] == -1 for r in rows)
         wrong_bear = sum(r["expected_direction"] == -1 and r["actual_direction"] == 1 for r in rows)
+        directional_to_flat = sum(r["expected_direction"] in {-1, 1} and r["actual_direction"] == 0 for r in rows)
+        flat_to_directional = sum(r["expected_direction"] == 0 and r["actual_direction"] in {-1, 1} for r in rows)
         lessons = [f"{identity['symbol']} / {identity['timeframe']}：最近连续 10 次增量分析与随后实盘走势对比。",
             f"可比较方向 {len(scored)} 次，其中观察窗口方向一致 {agreement} 次；偏多后下跌 {wrong_bull} 次，偏空后上涨 {wrong_bear} 次。",
             "比较以分析完成时的实际报价为起点，以下一轮分析时新增已收盘 K 线的末价为终点；震荡带为上一轮 ATR 的 0.15 倍。"]
+        if directional_to_flat:
+            lessons.append(f"方向性判断后有 {directional_to_flat} 次变化落在震荡带内：后续应复核趋势强度、跟随力度和置信度，区分小幅波动与趋势延续。")
+        if flat_to_directional:
+            lessons.append(f"震荡判断后有 {flat_to_directional} 次出现方向性变化：后续应复核区间突破及持续跟随证据。")
         if wrong_bull > wrong_bear:
             lessons.append("本批次偏多观点的反向变化更多：后续偏多结论应重点复核阻力、突破跟随和失败信号。")
         elif wrong_bear > wrong_bull:
@@ -135,8 +146,28 @@ class ReviewStore:
         ids = [r["id"] for r in rows]
         return {"id": hashlib.sha256(_json(ids).encode()).hexdigest(), "identity": identity,
                 "created_at_ms": now, "sample_count": len(rows), "evaluation_ids": ids,
+                "rule_version": "rolling-review-v2",
                 "directional_samples": len(scored), "direction_agreements": agreement,
+                "directional_to_flat": directional_to_flat, "flat_to_directional": flat_to_directional,
                 "text": "\n".join(lessons), "scope": "symbol_source_exchange_timeframe"}
+
+    @classmethod
+    def derive_summary(cls, summary, evaluations, *, as_of_ms):
+        """Reinterpret the same completed batch; never overwrite its saved text."""
+        if summary.get("rule_version") == "rolling-review-v2":
+            return summary
+        by_id = {row["id"]: row for row in evaluations
+                 if row.get("identity") == summary["identity"]
+                 and row.get("evaluated_at_ms", 0) <= as_of_ms}
+        ids = summary.get("evaluation_ids", [])
+        if len(ids) != MIN_REVIEWS or not all(identifier in by_id for identifier in ids):
+            return {**summary, "derivation_status": "original_samples_unavailable"}
+        derived = cls._summarize(summary["identity"], [by_id[identifier] for identifier in ids],
+                                summary["created_at_ms"])
+        derived.update(original_summary_id=summary["id"], derived_at_ms=as_of_ms,
+                       original_text_sha256=hashlib.sha256(summary["text"].encode("utf-8")).hexdigest(),
+                       derivation_status="read_only_same_completed_samples")
+        return derived
 
     def register(self, record, frame, context, quote, *, completed_at_ms=None, incremental=False):
         """Freeze the issued prediction and a contemporaneous observed quote."""
@@ -167,6 +198,10 @@ class ReviewStore:
                    "completed_at_ms": now, "quote_at_ms": quote["observed_at_ms"], "reference_price": price,
                    "atr": atr, "expected_direction": _direction(prediction.get("direction")),
                    "prediction_basis": basis, "cycle_position": str(stage1.get("cycle_position", ""))}
+        reference_quote = {"price": price, "observed_at_ms": quote["observed_at_ms"],
+                           **{key: quote[key] for key in ("symbol", "source", "exchange", "timeframe",
+                              "quote_scope", "observation_timeframe", "observation_latest_closed_ts") if key in quote}}
+        pending["reference_quote"] = reference_quote
         with self._connect() as db:
             state = self._state(db, key)
             state["identity"] = identity
@@ -178,18 +213,64 @@ class ReviewStore:
             state["pending"] = pending
             self._save(db, key, state)
             return {"status": "prediction_registered", "consecutive": state["consecutive"], "required": MIN_REVIEWS,
-                    "completed_at_ms": now, "reference_quote": {"price": price, "observed_at_ms": quote["observed_at_ms"]}}
+                    "completed_at_ms": now, "reference_quote": reference_quote}
 
     def latest_summary(self, symbol, timeframe, context, *, as_of_ms):
         key, _ = market_key(symbol, timeframe, context)
         with self._connect() as db:
             row = db.execute("SELECT payload FROM summaries WHERE key=? AND created<=? ORDER BY created DESC LIMIT 1",
                              (key, as_of_ms)).fetchone()
-            return json.loads(row[0]) if row else None
+            if not row:
+                return None
+            summary = json.loads(row[0])
+            identifiers = summary.get("evaluation_ids", [])
+            if not identifiers or summary.get("rule_version") == "rolling-review-v2":
+                return summary
+            placeholders = ",".join("?" for _ in identifiers)
+            samples = [json.loads(item[0]) for item in db.execute(
+                f"SELECT payload FROM evaluations WHERE key=? AND created<=? AND id IN ({placeholders})",
+                (key, as_of_ms, *identifiers))]
+            return self.derive_summary(summary, samples, as_of_ms=as_of_ms)
+
+    def register_outcome(self, record, frame, context, *, completed_at_ms):
+        from pa_agent.records.outcome_metrics import freeze_prediction
+
+        key, identity = market_key(frame.symbol, frame.timeframe, context)
+        payload = freeze_prediction(record, frame, identity, completed_at_ms=completed_at_ms)
+        identifier = hashlib.sha256((payload["record_id"] + key).encode()).hexdigest()
+        pending = any(payload[name]["status"] == "pending" for name in ("next_bar", "order"))
+        with self._connect() as db:
+            db.execute("INSERT OR IGNORE INTO outcomes VALUES (?,?,?,?,?)",
+                       (identifier, key, completed_at_ms, int(pending), _json(payload)))
+        return {"id": identifier, "next_bar_status": payload["next_bar"]["status"],
+                "order_status": payload["order"]["status"], "execution": "simulated_ohlcv"}
+
+    def evaluate_outcomes(self, frame, context, *, as_of_ms):
+        from pa_agent.records.outcome_metrics import evaluate_prediction
+
+        key, _ = market_key(frame.symbol, frame.timeframe, context)
+        evaluated = 0
+        with self._connect() as db:
+            rows = db.execute("SELECT id,payload FROM outcomes WHERE key=? AND pending=1 AND created<?",
+                              (key, as_of_ms)).fetchall()
+            for identifier, raw in rows:
+                payload = evaluate_prediction(json.loads(raw), frame, as_of_ms=as_of_ms)
+                pending = any(payload[name]["status"] == "pending" for name in ("next_bar", "order"))
+                db.execute("UPDATE outcomes SET pending=?,payload=? WHERE id=?",
+                           (int(pending), _json(payload), identifier))
+                evaluated += 1
+        return {"reviewed_predictions": evaluated}
 
     def report(self):
         with self._connect() as db:
             states = [json.loads(row[0]) for row in db.execute("SELECT state FROM streams")]
             summaries = [json.loads(row[0]) for row in db.execute("SELECT payload FROM summaries ORDER BY created DESC LIMIT 50")]
             reviews = [json.loads(row[0]) for row in db.execute("SELECT payload FROM evaluations ORDER BY created DESC LIMIT 500")]
-        return {"minimum_reviews": MIN_REVIEWS, "streams": states, "summaries": summaries, "reviews": reviews}
+            outcomes = [json.loads(row[0]) for row in db.execute("SELECT payload FROM outcomes ORDER BY created")]
+        from pa_agent.records.outcome_metrics import outcome_report
+
+        now = int(time.time() * 1000)
+        derived = [self.derive_summary(summary, reviews, as_of_ms=now) for summary in summaries]
+        return {"minimum_reviews": MIN_REVIEWS, "streams": states, "summaries": summaries,
+                "derived_summaries": derived,
+                "reviews": reviews, "metrics": outcome_report(outcomes)}

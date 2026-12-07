@@ -13,14 +13,11 @@ from pa_agent.data.source_config import SourceProfile, source_templates
 
 @pytest.fixture
 def csv_profile(tmp_path):
-    from pa_agent.quant.local import demo_dataset
-
-    chart = demo_dataset()
     path = tmp_path / "中文行情.csv"
     rows = ["time,open,high,low,close,volume"]
     rows += [
-        ",".join(str(bar[key]) for key in ("time", "open", "high", "low", "close", "volume"))
-        for bar in chart["bars"]
+        f"{1704067200 + index * 3600},100,102,99,101,1000"
+        for index in range(600)
     ]
     path.write_text("\n".join(rows), encoding="utf-8-sig")
     return SourceProfile(name="模拟 CSV", transport="csv", csv_path=str(path), symbol="BTCUSDT")

@@ -23,47 +23,28 @@
 
 ---
 
-## 本地增强版（1.69.2）
+## 本地增强版（1.70.0）
 
-新增 **帮助 → 使用指南 / 常见问题**，按 **F1** 即可打开。18 个离线主题支持全文搜索、内部跳转、字号调整、复制以及打开当前数据和日志目录。完整说明见 [桌面使用指南与常见问题](docs/desktop-user-guide.md)。桌面演示回放和量化模拟示例入口已移除，历史记录继续通过“导出分析”查看并保存。
+本分支属于 **williamjjj/PA_Agent 桌面版**；`main` 继续用于 Vercel 网页生产。桌面分支关闭 Vercel 自动部署。
 
-新增 **导出分析**：从当前或历史记录导出最终结论、各阶段结果、策略与节点路径、资讯、追问、提示词和逐次返回，支持 ZIP、HTML、Markdown、JSON。[导出使用说明](docs/ANALYSIS_EXPORT.md)。
+- **主页总览与自选**：比较各标的最新分析、实际走势、可评分方向准确率、订单情景胜率、模拟毛收益和耗时。自选保存来源、交易所、品种和周期。
+- **同步多周期分析**：选择 1–6 个周期，各周期并发执行独立诊断与决策，再汇总一致与冲突。默认每周期 3000 根已收盘 K 线，实际历史不足时明确显示可用范围。
+- **模型连接**：本地 Codex、WorkBuddy、Hermes、DeepSeek Harness、TRAE CLI；官方 OpenAI、Google、DeepSeek、GLM、MiniMax、Qwen、OpenRouter 和自定义 API。推理、速度与上下文预算按实际能力配置。
+- **AI 辅助 MCP**：粘贴官方接入说明、文档地址或配置，发现全部工具与资源后自动配置常用用途。金十和妙想已进行真实服务与 AI 接入验证。当前标的资讯自动刷新并按来源、时间加入分析。
+- **经验反馈**：连续十次有效复盘按市场和周期隔离；适用经验进入诊断与决策两个阶段，保存经验 ID 与文本哈希。修复旧版无资讯时阶段二漏传经验的问题。
+- **图表与外观**：单图／多图、常用指标、独立网格设置、预测箭头和未执行的交易建议；浅色、深色、跟随系统；固定侧栏取代重复菜单。
+- **精简与帮助**：移除 AlphaGPT 和飞书通知组件，保留用户历史文件。17 个离线帮助主题支持 F1、搜索、内部跳转、字号调整和复制。
+- **完整导出**：结果、过程、资讯、提示词、逐次模型响应及用量可以导出 ZIP、HTML、Markdown、JSON，各周期记录分别可导出。
 
-新增 **管理数据源** 与 **资讯与 MCP**：启用股票/期货行情，添加币安、OKX、CSV、自定义 API，以及金十/东方财富妙想 MCP；资讯可选择附加到 Codex 分析，并保留来源记录。使用说明见 [数据源与资讯接入](docs/DATA_SOURCES.md)。
+[下载安装版与绿色版](https://github.com/williamjjj/PA_Agent/releases/tag/desktop-1.70.0-20261208) · [完整使用指南](docs/desktop-user-guide.md) · [本次变更与验证](docs/desktop-terminal-1.70.0.md)
 
-[下载安装包与绿色版](https://github.com/williamjjj/PA_Agent/releases/tag/desktop-1.69.2-20261203) · [数据源验收记录](docs/DATA_SOURCES_VALIDATION_20261105.md) · [数据源功能说明](docs/DATA_SOURCES.md)
+安装版运行 `PA-Agent-1.70.0-Setup-x64.exe`，之后使用桌面快捷方式；绿色版解压 `PA-Agent-1.70.0-Portable-x64.zip`，双击 `PA-Agent.exe`。两者均包含 Python 运行时与依赖。
 
-此分支以 `williamjjj/PA_Agent` 的 `222badb`（1.68）为基础，并移植
-`codex/web-multiuser-vercel` 的 AlphaGPT 因果因子、历史回测和 CPU 公式搜索。
+安装版数据保存在 `%LOCALAPPDATA%\PA Agent`；绿色版保存在程序旁的 `data`。`PA_AGENT_DATA_DIR` 可指定数据目录。更新保留历史记录与经验，发布包不含个人账户、行情记录或密钥。
 
-桌面版 **1.68.5** 新增实际 Codex 模型显示、速度选择、同品种同周期连续 10 次增量复盘，
-以及直接使用 PA 行情的股票、期货、外汇多周期研究。安装与绿色包、实测性能、研究口径和使用方法见
-[桌面版 1.68.5 说明](docs/DESKTOP_1_68_5.md)。
+在已有 Codex、WorkBuddy、Hermes 中调用 PA Agent，可运行 `pa-agent-cli.exe integrate --target all` 安装调用技能。命令行支持 `doctor / analyze / sources / export`，本地分析后端也支持 `dsh / trae`。TRAE 需要官方 CLI，不能用桌面应用启动程序代替。详见 [PA Agent 调用技能](integrations/pa-agent/SKILL.md)。
 
-**1.68.6** 修复缓存缺失值显示，保存 Codex 原始用量，稳定调用目录并修复显式模型参数重复问题。
-参见 [Fast 缓存核验](docs/CACHE_AUDIT_20261107.md)。
-
-**1.68.7** 将新配置的分析范围统一为 3000 根，命令行沿用已保存的根数；修复追问读取界面的线程问题、
-行情超时后请求线程累积，以及 TradingView 非黄金品种的配置迁移。新增可选的持续运行资源监测，
-并修复分析记录文件名中的分钟格式。参见 [桌面稳定性与验证记录](docs/DESKTOP_STABILITY_20261202.md)。
-
-- **免填 API 的分析方式**：在「AI 模型设置」选择 Codex、WorkBuddy/CodeBuddy CLI 或 Hermes。
-  使用该 harness 自己的登录和模型设置；不等于离线推理或无限额度。可指定实际 CLI 入口，模型留空沿用默认。
-  WorkBuddy 桌面专用精简 CLI 可能不支持独立登录，需要可独立登录的完整 CLI；路径检测不代表认证成功。
-- **AlphaGPT 量化研究**：菜单「AlphaGPT 量化研究」可计算当前行情因子，导入 CSV，
-  运行历史回测、挖掘与恢复公式，查看权益曲线并导出包含数据指纹的完整结果。
-  沿用网页分支的因果计算与样本外口径；不包含旧 Transformer/GPU 训练、实盘下单或旧权重转换。
-- **在 harness 内调用**：`pa-agent-cli.exe integrate --target all` 安装 PA Agent 技能，
-  然后在对应工具里请求使用 PA Agent。命令行也支持 `doctor / analyze / factors / research / mine`。
-- **安装版**：双击 `PA-Agent-1.68.7-Setup-x64.exe`，按当前用户安装并创建快捷方式。
-- **绿色版**：解压 `PA-Agent-1.68.7-Portable-x64.zip`，双击 `PA-Agent.exe`。
-  运行时与依赖已包含，无需安装 Python、激活虚拟环境或另行安装依赖。
-
-安装版数据保存在 `%LOCALAPPDATA%\PA Agent`；绿色版保存在程序旁的 `data`。
-源码运行继续使用项目内原有数据。`PA_AGENT_DATA_DIR` 可显式指定数据目录。
-更新与卸载保留运行数据；分发包不包含个人账户、行情记录或密钥。
-
-使用、构建和验证边界见 [本地版说明](docs/LOCAL_RELEASE.md)。
+旧版本验证报告保留在 `docs` 中供历史追溯；当前操作以新版指南为准。
 
 ## 环境要求
 
@@ -72,7 +53,7 @@
 | 操作系统 | Windows 10 / 11（主支持）、macOS 12+（TradingView 数据源）              |
 | Python   | 3.11+                                                                    |
 | 数据源   | MT5 / TradingView / yfinance / AkShare **至少配置一种**                  |
-| 网络     | 可访问所配置的 AI API（如 DeepSeek、PackyAPI 等）                        |
+| 网络     | 可访问所配置的 AI API（所选官方 API 或本地 Harness 的模型服务）                        |
 
 ---
 

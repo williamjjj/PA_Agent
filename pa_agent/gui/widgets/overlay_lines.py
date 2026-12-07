@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pyqtgraph as pg
 from PyQt6.QtGui import QColor
+from pa_agent.gui.theme import palette, semantic_color
 
 if TYPE_CHECKING:
     from pyqtgraph import PlotItem
@@ -77,7 +78,9 @@ class OverlayLines:
                 text=f"{label_text}: {price:.5g}",
                 color=color,
                 anchor=(0.0, 0.5),
+                fill=pg.mkBrush(palette()["canvas"]),
             )
+            line._pa_color = label._pa_color = color.name()
 
             plot.addItem(line)
             plot.addItem(label)
@@ -90,6 +93,17 @@ class OverlayLines:
         # Keep labels anchored to the left edge when the view changes
         vb = plot.getViewBox()
         self._range_conn = vb.sigRangeChanged.connect(self._update_label_positions)
+        self.apply_theme()
+
+    def apply_theme(self) -> None:
+        for item in self._items:
+            color = semantic_color(item._pa_color)
+            if isinstance(item, pg.InfiniteLine):
+                item.setPen(pg.mkPen(color, width=1, style=pg.QtCore.Qt.PenStyle.DashLine))
+            else:
+                item.setColor(color)
+                item.fill = pg.mkBrush(palette()["canvas"])
+                item.update()
 
     def clear_lines(self, plot: "PlotItem") -> None:
         """Remove all managed lines and labels from the plot."""

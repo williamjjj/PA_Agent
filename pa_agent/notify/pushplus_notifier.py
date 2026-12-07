@@ -157,7 +157,7 @@ def send_order_signal(
     timeframe: str,
     settings: "Settings | None" = None,
 ) -> bool:
-    """下单决策触发时向 PushPlus 推送 HTML 消息（与飞书并行，互不依赖）。"""
+    """下单决策触发时向 PushPlus 推送 HTML 消息。"""
     if not pushplus_is_active(settings):
         return False
 

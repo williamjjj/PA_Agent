@@ -10,6 +10,9 @@ if TYPE_CHECKING:
     from pa_agent.util.threading import CancelToken
 
 from pa_agent.config.settings import AIProviderSettings
+from pa_agent.ai.provider_catalog import (
+    apply_request_options, check_input_budget, reasoning_parameters,
+)
 from pa_agent.ai.rate_limit import call_with_rate_limit_backoff, is_rate_limit_error
 from pa_agent.ai.sensenova_fallback import is_sensenova_fallback_eligible
 from pa_agent.util.mask_secret import mask_secret
@@ -282,6 +285,10 @@ def _effort_budget_tokens(effort: str | None, *, max_output: int) -> int:
 
 
 def _thinking_enabled(extra_body: dict[str, Any], effort: str | None) -> bool:
+    if effort and effort != "none":
+        return True
+    if extra_body.get("enable_thinking") or extra_body.get("reasoning", {}).get("effort"):
+        return True
     if extra_body:
         if extra_body.get("chat_template_kwargs", {}).get("enable_thinking"):
             return True
@@ -375,6 +382,9 @@ def _resolve_thinking_params(
     reasoning_effort: str | None,
 ) -> tuple[dict[str, Any], str | None]:
     """Return (extra_body, reasoning_effort) for chat.completions.create."""
+    documented = reasoning_parameters(settings, thinking, reasoning_effort)
+    if documented is not None:
+        return documented
     _thinking = thinking if thinking is not None else settings.thinking
     _effort = reasoning_effort if reasoning_effort is not None else settings.reasoning_effort
     model = settings.model or ""
@@ -528,6 +538,8 @@ class DeepSeekClient:
         if cancel_token is not None and cancel_token.is_set():
             raise CancelledError("Request cancelled before API call")
 
+        check_input_budget(self._settings, messages)
+
         extra_body, _effort = _resolve_thinking_params(
             self._settings, thinking=thinking, reasoning_effort=reasoning_effort
         )
@@ -583,6 +595,7 @@ class DeepSeekClient:
         # temperature (DeepSeek/Anthropic spec), so we only inject it when safe.
         if not _thinking_on:
             create_kwargs["temperature"] = 0
+        apply_request_options(self._settings, create_kwargs)
         _rl_kwargs: dict[str, Any] = {
             "log": self._log,
             "stage_label": "DeepSeek",
@@ -716,6 +729,8 @@ class DeepSeekClient:
         if cancel_token is not None and cancel_token.is_set():
             raise CancelledError("Request cancelled before API call")
 
+        check_input_budget(self._settings, messages)
+
         from pa_agent.ai.qoder_connector import is_openclaw_qc_model
         from pa_agent.ai.trae_connector import is_openclaw_twc_model
 
@@ -791,6 +806,7 @@ class DeepSeekClient:
                 stream_kwargs["extra_body"] = extra_body
             if _effort is not None:
                 stream_kwargs["reasoning_effort"] = _effort
+            apply_request_options(self._settings, stream_kwargs)
 
             def _create_stream() -> Any:
                 try:

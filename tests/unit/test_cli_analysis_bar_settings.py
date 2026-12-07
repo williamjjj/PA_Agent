@@ -7,6 +7,13 @@ from pa_agent import cli
 from pa_agent.config import settings as settings_module
 
 
+@pytest.mark.parametrize("arguments", [["factors"], ["research"], ["mine"], ["analyze", "--demo"]])
+def test_retired_research_and_demo_commands_are_unavailable(arguments):
+    with pytest.raises(SystemExit) as failure:
+        cli.main(arguments)
+    assert failure.value.code == 2
+
+
 @pytest.mark.parametrize("saved,explicit,expected", [(3000, None, 3000), (1200, None, 1200), (3000, 200, 200)])
 def test_cli_analysis_preserves_saved_range_and_explicit_override(monkeypatch, saved, explicit, expected):
     settings = settings_module.Settings(general={"analysis_bar_count": saved})
@@ -18,7 +25,7 @@ def test_cli_analysis_preserves_saved_range_and_explicit_override(monkeypatch, s
         return {"ok": True}
 
     monkeypatch.setattr(cli, "analyze", analyze)
-    arguments = ["analyze", "--demo"]
+    arguments = ["analyze", "--input", "snapshot.json"]
     if explicit is not None:
         arguments += ["--bars", str(explicit)]
     assert cli.main(arguments) == 0
@@ -65,7 +72,7 @@ def test_cli_preserves_latest_closed_bar_and_full_range(
             return bars[:n]
 
     monkeypatch.setattr(factory, "create_data_source", lambda _: Source())
-    args = SimpleNamespace(demo=False, input=None, source="yfinance", symbol=symbol,
+    args = SimpleNamespace(input=None, source="yfinance", symbol=symbol,
                            timeframe=timeframe, exchange="NASDAQ", bars=3000,
                            market_kind=None)
     result = cli._load_chart(args)
@@ -90,7 +97,7 @@ def test_cli_adapts_only_real_short_history(monkeypatch, automatic, expected):
     source = SimpleNamespace(connect=lambda: None, disconnect=lambda: None,
                              subscribe=lambda *_: None, latest_snapshot=lambda _: bars)
     monkeypatch.setattr(factory, "create_data_source", lambda _: source)
-    args = SimpleNamespace(demo=False, input=None, source="eastmoney_futures", symbol="RB0",
+    args = SimpleNamespace(input=None, source="eastmoney_futures", symbol="RB0",
                            timeframe="5m", exchange="SHFE", bars=3000, market_kind=None)
     if expected is None:
         with pytest.raises(ValueError, match="Need at least 3000"):

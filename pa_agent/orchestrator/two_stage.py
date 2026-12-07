@@ -25,6 +25,7 @@ STAGE2_VALIDATION_AUTO_RETRY = False
 
 import copy
 import dataclasses
+import hashlib
 import logging
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable, Optional
@@ -263,7 +264,10 @@ def _build_empty_record(
         bar_count=len(frame.bars),
         ai_provider=ai_provider,
         decision_stance=decision_stance,
+        snapshot_ts_local_ms=frame.snapshot_ts_local_ms,
     )
+
+    from pa_agent.records.outcome_metrics import prediction_definition
 
     return AnalysisRecord(
         meta=meta,
@@ -277,6 +281,7 @@ def _build_empty_record(
         stage2_decision=None,
         strategy_files_used=[],
         experience_loaded=[],
+        prediction_context=prediction_definition(frame),
         exception=None,
         usage_total={},
     )
@@ -391,7 +396,14 @@ class TwoStageOrchestrator:
     def _prepare_review(self, record, frame, incremental):
         self._review_summary = None
         self._review_store = None
-        if not self._learning_context or not getattr(getattr(self._settings, "general", None), "auto_review_enabled", True):
+        if not self._learning_context:
+            return
+        from pa_agent.records.rolling_review import market_key
+
+        enabled = getattr(getattr(self._settings, "general", None), "auto_review_enabled", True)
+        record.learning = {"enabled": enabled, "required": 10,
+                           "identity": market_key(frame.symbol, frame.timeframe, self._learning_context)[1]}
+        if not enabled:
             return
         try:
             from pa_agent.records.rolling_review import ReviewStore
@@ -400,11 +412,13 @@ class TwoStageOrchestrator:
 
             self._review_store = ReviewStore(DATA_ROOT / "learning" / "reviews.sqlite3")
             now = int(time.time()*1000)
-            record.learning = {"enabled": True, "required": 10}
+            knowledge_cutoff = min(now, int(frame.snapshot_ts_local_ms))
+            record.learning["outcome_evaluation"] = self._review_store.evaluate_outcomes(
+                frame, self._learning_context, as_of_ms=knowledge_cutoff)
             if incremental:
                 record.learning["evaluation"] = self._review_store.evaluate(frame, self._learning_context, as_of_ms=now)
                 self._review_summary = self._review_store.latest_summary(
-                    frame.symbol, frame.timeframe, self._learning_context, as_of_ms=now)
+                    frame.symbol, frame.timeframe, self._learning_context, as_of_ms=knowledge_cutoff)
                 if self._review_summary:
                     record.learning["summary_used"] = self._review_summary
         except Exception as exc:
@@ -412,11 +426,33 @@ class TwoStageOrchestrator:
             record.learning = {"status": "review_unavailable", "error": str(exc)}
             logger.warning("Incremental review unavailable: %s", exc)
 
-    def _with_review(self, messages):
+    def _with_review(self, messages, stage=None):
         if not self._review_summary:
             return messages
-        return [*messages, {"role": "user", "content":
-            "## 同品种同周期的已完成实盘复盘\n" + self._review_summary["text"]}]
+        summary_text = self._review_summary["text"]
+        # Prefix-chained Stage 2 already carries this exact evidence from Stage 1.
+        present = any(summary_text in str(message.get("content", "")) for message in messages)
+        result = messages if present else [*messages, {"role": "user", "content":
+            "## 同品种同周期的已完成实盘复盘\n" + summary_text
+            + "\n\n请将以上复盘作为当前阶段的证据补充，继续完成本轮阶段任务并遵守原 JSON 输出约定。"}]
+        record = getattr(self, "_active_record", None)
+        if record is not None and stage:
+            record.learning.setdefault("summary_application", {})[stage] = {
+                "summary_id": self._review_summary["id"],
+                "text_sha256": hashlib.sha256(summary_text.encode("utf-8")).hexdigest(),
+                "message_index": next(i for i, message in enumerate(result)
+                                      if summary_text in str(message.get("content", ""))),
+                "source": "retained_in_prefix" if present else "appended_to_request",
+            }
+        return result
+
+    def _stage_context(self, messages, information, stage):
+        from pa_agent.data.information import add_information_context
+
+        if information and not any("## 用户选定的外部行情与资讯资料" in str(message.get("content", ""))
+                                   for message in messages):
+            messages = add_information_context(messages, information)
+        return self._with_review(messages, stage)
 
     def _finish_review(self, record, frame):
         import time
@@ -430,6 +466,8 @@ class TwoStageOrchestrator:
         if self._review_store is None:
             return
         try:
+            record.learning["outcome_registration"] = self._review_store.register_outcome(
+                record, frame, self._learning_context, completed_at_ms=record.meta.completed_at_ms)
             quote = self._quote_snapshot_fn() if callable(self._quote_snapshot_fn) else {}
             record.learning["registration"] = self._review_store.register(
                 record, frame, self._learning_context, quote,
@@ -474,6 +512,20 @@ class TwoStageOrchestrator:
         AnalysisRecord
             Fully or partially populated record.
         """
+        if previous_record is not None and self._learning_context:
+            from pa_agent.records.rolling_review import market_key
+
+            prior_learning = previous_record.learning or {}
+            prior_identity = (prior_learning.get("identity")
+                              or (prior_learning.get("summary_used") or {}).get("identity")
+                              or (prior_learning.get("evaluation") or {}).get("identity"))
+            identity = market_key(frame.symbol, frame.timeframe, self._learning_context)[1]
+            if prior_identity and prior_identity != identity:
+                logger.info("Incremental context reset: market identity changed")
+                previous_record, incremental_new_bar_count = None, None
+            elif not prior_identity and previous_record.prompt_context:
+                previous_record = previous_record.model_copy(update={"prompt_context": {}})
+
         # ── Step 1: Build partial record ──────────────────────────────────────
         record = _build_empty_record(frame, self._settings)
         record.meta.incremental = previous_record is not None and int(incremental_new_bar_count or 0) > 0
@@ -484,17 +536,25 @@ class TwoStageOrchestrator:
             if reply is None:
                 return
             raw = getattr(reply, "raw", None)
+            latency = getattr(reply, "latency_ms", None)
             record.stage_attempts.append({
                 "stage": stage,
                 "attempt": 1 + sum(item["stage"] == stage for item in record.stage_attempts),
                 "returned_at": datetime.now().astimezone().isoformat(timespec="milliseconds"),
+                "latency_ms": latency if isinstance(latency, (float, int)) else None,
+                "prompt_characters": sum(len(str(message.get("content", ""))) for message in messages),
+                "learning_summary_id": (self._review_summary or {}).get("id"),
                 "messages": copy.deepcopy(messages),
                 "response": copy.deepcopy(raw) if isinstance(raw, dict) else {},
                 "content": getattr(reply, "content", "") or "",
                 "reasoning_content": getattr(reply, "reasoning_content", "") or "",
             })
-        from pa_agent.data.information import add_information_context, selected_context
-        information = selected_context(self._information_context, frame.symbol)
+        from pa_agent.data.information import selected_context
+        information = selected_context(
+            self._information_context, frame.symbol,
+            identity={"symbol": frame.symbol, **self._learning_context} if self._learning_context else None,
+            max_age_seconds=getattr(getattr(self._settings, "general", None), "news_max_age_seconds", None),
+        )
         if information:
             record = record.model_copy(update={"information_context": information})
             self._active_record = record
@@ -553,8 +613,14 @@ class TwoStageOrchestrator:
         else:
             messages_s1 = self._assembler.build_stage1(frame, analysis_mode=analysis_mode)
 
-        messages_s1 = add_information_context(messages_s1, information)
-        messages_s1 = self._with_review(messages_s1)
+        messages_s1 = self._stage_context(messages_s1, information, "stage1")
+        context = getattr(self._assembler, "_market_context", None)
+        if isinstance(context, dict):
+            if getattr(getattr(self._settings, "prompt", None), "incremental_context_mode", "full") == "cached_delta":
+                record.prompt_context = context
+            else:
+                record.prompt_context = {key: value for key, value in context.items()
+                                         if key not in {"tables", "prefix", "bar_timestamps"}}
 
         # ── Step 5: Call AI for Stage 1 ───────────────────────────────────────
         logger.debug("\n" + "="*80)
@@ -1005,9 +1071,7 @@ class TwoStageOrchestrator:
                 structure_flip_cooldown_bars=_flip_cooldown,
             )
 
-        if information and not any("## 用户选定的外部行情与资讯资料" in str(m.get("content", "")) for m in messages_s2):
-            messages_s2 = add_information_context(messages_s2, information)
-            messages_s2 = self._with_review(messages_s2)
+        messages_s2 = self._stage_context(messages_s2, information, "stage2")
 
         # ── Step 15: Call AI for Stage 2 ──────────────────────────────────────
         logger.debug("\n" + "="*80)

@@ -14,7 +14,6 @@ from PyQt6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
-    QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -27,8 +26,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from pa_agent.config.settings import save_settings
-from pa_agent.data.connections import import_mcp_config, mcp_request, validate_profile
+from pa_agent.config.settings import provider_api_key_configured, save_settings
+from pa_agent.data.connections import mcp_request, validate_profile
 from pa_agent.data.source_config import BUILTIN_SOURCES, TIMEFRAMES, SourceProfile, source_templates
 
 
@@ -70,7 +69,11 @@ class SourceEditor(QDialog):
         self.profile = profile
         self._worker = None
         self._tools = []
-        self._templates = source_templates()
+        self._templates = {
+            name: item
+            for name, item in source_templates().items()
+            if not item.transport.startswith("mcp_")
+        }
         root = QVBoxLayout(self)
         self._template = QComboBox()
         self._template.addItems(self._templates)
@@ -92,9 +95,6 @@ class SourceEditor(QDialog):
         for label, key in (
             ("本地 CSV", "csv"),
             ("HTTP / JSON API", "http"),
-            ("MCP · Streamable HTTP", "mcp_http"),
-            ("MCP · SSE", "mcp_sse"),
-            ("MCP · 本地程序", "mcp_stdio"),
         ):
             self._transport.addItem(label, key)
         basic.addRow("名称", self._name)
@@ -465,7 +465,7 @@ class DataSourcesDialog(QDialog):
         if last in dict(BUILTIN_SOURCES) and last not in self._draft.data_sources.enabled_builtins:
             self._draft.data_sources.enabled_builtins.append(last)
         root = QVBoxLayout(self)
-        note = QLabel("勾选启用的数据源。行情出现在主界面下拉框，资讯在「资讯与 MCP」中查询。")
+        note = QLabel("勾选启用的数据源。MCP 服务由 AI 配置全部能力，相关新闻会跟随当前品种读取。")
         note.setWordWrap(True)
         root.addWidget(note)
         self._list = QListWidget()
@@ -474,9 +474,9 @@ class DataSourcesDialog(QDialog):
         row = QHBoxLayout()
         for text, action in (
             ("新增数据源…", self._add),
+            ("连接 MCP…", self._add_mcp),
             ("编辑…", self._edit),
             ("移除", self._remove),
-            ("从 Codex 导入 MCP…", self._import_codex),
             ("导入 MCP 配置文件…", self._import_file),
         ):
             button = QPushButton(text)
@@ -517,9 +517,12 @@ class DataSourcesDialog(QDialog):
             item.setCheckState(Qt.CheckState.Checked if enabled else Qt.CheckState.Unchecked)
             self._list.addItem(item)
         for profile in self._draft.data_sources.profiles:
-            item = QListWidgetItem(
-                f"{'行情' if profile.category == 'market' else '资讯'} · {profile.name} · {profile.transport}"
+            label = (
+                "MCP 服务"
+                if profile.transport.startswith("mcp_")
+                else ("行情" if profile.category == "market" else "资讯")
             )
+            item = QListWidgetItem(f"{label} · {profile.name}")
             item.setData(Qt.ItemDataRole.UserRole, profile.id)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(
@@ -560,6 +563,13 @@ class DataSourcesDialog(QDialog):
             )
             return
         self._collect_checks()
+        if profile.transport.startswith("mcp_"):
+            profile = next(
+                (p for p in self._draft.data_sources.profiles if p.id == profile.mcp_server_id),
+                profile,
+            )
+            self._open_mcp(profile=profile)
+            return
         dialog = SourceEditor(profile, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._draft.data_sources.profiles = [
@@ -584,6 +594,33 @@ class DataSourcesDialog(QDialog):
     def _import_codex(self):
         self._import(Path.home() / ".codex" / "config.toml")
 
+    def _add_mcp(self):
+        self._open_mcp()
+
+    def _open_mcp(self, *, profile=None, initial_text=""):
+        if not provider_api_key_configured(self._settings):
+            self._status.setText("请先在 AI 设置中配置并测试可用连接，再添加 MCP 服务。")
+            return
+        from pa_agent.gui.mcp_setup_dialog import MCPSetupDialog
+
+        dialog = MCPSetupDialog(
+            self._settings, profile=profile, initial_text=initial_text, parent=self
+        )
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.profile:
+            from pa_agent.data.mcp_setup import market_profile_for_mcp
+
+            self._collect_checks()
+            self._draft.data_sources.profiles = [
+                item
+                for item in self._draft.data_sources.profiles
+                if item.id != dialog.profile.id and item.mcp_server_id != dialog.profile.id
+            ]
+            self._draft.data_sources.profiles.append(dialog.profile)
+            market = market_profile_for_mcp(dialog.profile)
+            if market:
+                self._draft.data_sources.profiles.append(market)
+            self._populate(dialog.profile.id)
+
     def _import_file(self):
         path, _ = QFileDialog.getOpenFileName(self, "导入 MCP 配置", "", "MCP 配置 (*.json *.toml)")
         if path:
@@ -591,25 +628,11 @@ class DataSourcesDialog(QDialog):
 
     def _import(self, path):
         try:
-            profiles = import_mcp_config(path)
-        except (ValueError, OSError):
-            self._status.setText(
-                "无法读取配置，请选择包含 mcpServers 或 mcp_servers 的 JSON / TOML 文件。"
-            )
+            text = path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError):
+            self._status.setText("无法读取配置，请选择 UTF-8 JSON / TOML 文件。")
             return
-        if not profiles:
-            self._status.setText("该文件没有可导入的 MCP 服务。")
-            return
-        name, ok = QInputDialog.getItem(
-            self, "选择 MCP 服务", "选择要导入的服务", [p.name for p in profiles], 0, False
-        )
-        if ok:
-            profile = next(p for p in profiles if p.name == name)
-            dialog = SourceEditor(profile, self)
-            if dialog.exec() == QDialog.DialogCode.Accepted:
-                self._collect_checks()
-                self._draft.data_sources.profiles.append(dialog.profile)
-                self._populate(dialog.profile.id)
+        self._open_mcp(initial_text=text)
 
     def _save(self):
         self._collect_checks()

@@ -786,6 +786,10 @@ def _coerce_decision_no_order(out: dict[str, Any]) -> bool:
     trace = out.get("decision_trace")
 
     triggers: list[str] = []
+    if _trace_node_answer(trace, "10.1") == "否":
+        triggers.append("10.1=否（未能明确结构止损）")
+    if _trace_node_answer(trace, "10.2") == "是":
+        triggers.append("10.2=是（止损过大）")
     if _trace_node_answer(trace, "10.3") == "否":
         triggers.append("10.3=否")
     if outcome in ("wait", "reject"):
@@ -798,6 +802,14 @@ def _coerce_decision_no_order(out: dict[str, Any]) -> bool:
 
     _clear_decision_to_no_order(
         decision, reason="最终确认节点未通过（" + "、".join(triggers) + "）")
+    risk_node = ("10.1" if _trace_node_answer(trace, "10.1") == "否" else
+                 "10.2" if _trace_node_answer(trace, "10.2") == "是" else None)
+    if risk_node:
+        out["terminal"] = {"node_id": risk_node, "outcome": "reject", "label": "结构止损检查未通过，不下单"}
+        out.setdefault("decision_adjustments", []).append({
+            "from": order_type, "to": "不下单", "check": "structural_stop",
+            "reason": "、".join(triggers), "node_id": risk_node,
+        })
     logger.debug("Coerced decision to 不下单 (%s)", ", ".join(triggers))
     return True
 
@@ -1599,6 +1611,8 @@ def normalize_stage2(
         _normalize_order_type_aliases(decision)
     _ensure_decision_required_fields(out, stage1_json=stage1_json)
     decision = out.get("decision")
+    if isinstance(decision, dict) and decision.get("order_type") in _TRADE_ORDER_TYPES:
+        out.setdefault("model_proposal", copy.deepcopy(decision))
     if isinstance(decision, dict):
         _truncate_decision_reasoning(decision)
     _normalize_stage2_enum_aliases(out)
@@ -1619,11 +1633,6 @@ def normalize_stage2(
             "breakout entry_price adjusted to basis extreme ± 1 tick (basis=%s)",
             decision.get("entry_basis_bar"),
         )
-    if isinstance(decision, dict) and out.get("analysis_contract") != "glm_flash_lite":
-        from pa_agent.util.trade_metrics import adjust_decision_stop_for_tp1_rr_cap
-
-        if adjust_decision_stop_for_tp1_rr_cap(decision, kline_frame=kline_frame):
-            logger.debug("stop_loss widened to bring TP1 RR within program cap")
     # Planned-limit trace fixes must run BEFORE the trade-metrics coercion:
     # coercion replaces order_type with 不下单, which makes is_planned_limit_order()
     # return False and silently disables the §9.0 / §9.0P upgrades below.

@@ -14,8 +14,8 @@ def qapp():
 
 
 def _dialog(settings: Settings):
-    from pa_agent.gui.settings_dialog import SettingsDialog
-    dlg = SettingsDialog(settings)
+    from pa_agent.gui.ai_model_settings_dialog import AIModelSettingsDialog
+    dlg = AIModelSettingsDialog(settings)
     dlg.show()
     return dlg
 
@@ -46,7 +46,7 @@ def test_field_shown_and_loaded_for_sensenova(qapp):
 
 
 def test_saving_builds_fallback_chain(qapp, monkeypatch, tmp_path):
-    import pa_agent.gui.settings_dialog as mod
+    import pa_agent.gui.ai_model_settings_dialog as mod
     path = tmp_path / "settings.json"
     monkeypatch.setattr(mod, "SETTINGS_JSON_PATH", path)
     from pa_agent.ai.glm_backup import GLM_BASE_URL, GLM_MODEL
@@ -67,7 +67,7 @@ def test_saving_builds_fallback_chain(qapp, monkeypatch, tmp_path):
 
 
 def test_clearing_key_removes_glm_fallback(qapp, monkeypatch, tmp_path):
-    import pa_agent.gui.settings_dialog as mod
+    import pa_agent.gui.ai_model_settings_dialog as mod
     path = tmp_path / "settings.json"
     monkeypatch.setattr(mod, "SETTINGS_JSON_PATH", path)
     from pa_agent.ai.glm_backup import GLM_MODEL, ensure_glm_fallback

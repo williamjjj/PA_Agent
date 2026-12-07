@@ -22,6 +22,7 @@ class RecordMeta(BaseModel):
     ai_provider: dict         # Sanitized provider config snapshot (no plaintext API key)
     decision_stance: str = "conservative"  # conservative | balanced | aggressive | extreme_aggressive
     completed_at_ms: Optional[int] = None
+    snapshot_ts_local_ms: Optional[int] = None
     incremental: bool = False
 
 
@@ -46,6 +47,8 @@ class AnalysisRecord(BaseModel):
     information_context: list[dict] = Field(default_factory=list)
     stage_attempts: list[dict] = Field(default_factory=list)
     learning: dict = Field(default_factory=dict)
+    prompt_context: dict = Field(default_factory=dict)
+    prediction_context: dict = Field(default_factory=dict)
 
 
 class FollowupTurn(BaseModel):

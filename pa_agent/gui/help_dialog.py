@@ -58,7 +58,7 @@ class HelpDialog(QDialog):
         search_row = QHBoxLayout()
         search_label = QLabel("搜索帮助")
         self._search = QLineEdit()
-        self._search.setPlaceholderText("搜索操作或问题，例如 Codex、3000、回测、导出")
+        self._search.setPlaceholderText("搜索操作或问题，例如 Codex、3000、多周期、导出")
         self._search.setClearButtonEnabled(True)
         self._search.setAccessibleName("搜索帮助全文")
         search_label.setBuddy(self._search)
@@ -186,7 +186,7 @@ class HelpDialog(QDialog):
             self._category.setText("搜索结果")
             self._reader.setPlainText(
                 f"没有找到与“{query}”匹配的主题。\n\n"
-                "试试 Codex、数据源、3000、回测或导出，也可以清空搜索查看全部目录。"
+                "试试 Codex、数据源、3000、多周期或导出，也可以清空搜索查看全部目录。"
             )
         self._status.clear()
 

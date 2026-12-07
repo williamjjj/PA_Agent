@@ -15,10 +15,9 @@ def _read_json(path: str) -> dict:
     return json.loads(source.read_text(encoding="utf-8-sig"))
 
 
-def _load_chart(args, *, research: bool = False) -> dict:
-    from pa_agent.quant.local import demo_dataset
-    from pa_agent.quant.markets import infer_market
-    from pa_agent.quant.snapshots import dataset_hash
+def _load_chart(args) -> dict:
+    from pa_agent.data.datasets import ImportRequest, chart_data, dataset_hash, parse_csv
+    from pa_agent.data.markets import infer_market
 
     def identify(chart):
         selected = getattr(args, "market_kind", None)
@@ -31,20 +30,12 @@ def _load_chart(args, *, research: bool = False) -> dict:
             chart["dataset_hash"] = dataset_hash(chart)
         return chart
 
-    if args.demo:
-        return identify(demo_dataset())
     if args.input:
         path = Path(args.input)
         if path.suffix.lower() == ".csv":
             if path.stat().st_size > 2_000_000:
                 raise ValueError("CSV 最大 2 MB。")
             csv = path.read_text(encoding="utf-8-sig")
-            if research:
-                from pa_agent.quant.research_data import DatasetImport, parse_dataset_csv
-                return parse_dataset_csv(DatasetImport(csv=csv, symbol=args.symbol, timeframe=args.timeframe,
-                    market_kind=getattr(args, "market_kind", None) or "continuous_spot"))
-            from pa_agent.quant.data import ImportRequest, parse_csv, chart_data
-            from pa_agent.quant.snapshots import dataset_hash
             chart = chart_data(parse_csv(ImportRequest(csv=csv, symbol=args.symbol, timeframe=args.timeframe)))
             chart.update(source="csv", captured_at=__import__('time').time()*1000)
             chart["dataset_hash"] = dataset_hash(chart)
@@ -56,8 +47,6 @@ def _load_chart(args, *, research: bool = False) -> dict:
         from pa_agent.data.factory import create_data_source
         from pa_agent.data.history_window import history_window
         from pa_agent.data.snapshot import take_snapshot_from_bars
-        from pa_agent.quant.data import chart_data
-        from pa_agent.quant.snapshots import dataset_hash
         settings = load_settings()
         source = create_data_source(args.source)
         try:
@@ -83,7 +72,7 @@ def _load_chart(args, *, research: bool = False) -> dict:
             return identify(chart)
         finally:
             source.disconnect()
-    raise ValueError("请选择 --input、--demo 或 --source。")
+    raise ValueError("请选择 --input 或 --source。")
 
 
 def analyze(args, cancel):
@@ -98,9 +87,8 @@ def analyze(args, cancel):
     from pa_agent.records.pending_writer import PendingWriter
     from pa_agent.records.experience_reader import ExperienceReader
     from pa_agent.orchestrator.two_stage import TwoStageOrchestrator
-    from pa_agent.quant.sources import restore_frame
+    from pa_agent.data.datasets import chart_data, dataset_hash, restore_frame
     from pa_agent.data.snapshot import take_snapshot_from_bars
-    from pa_agent.quant.snapshots import factor_evidence
     settings = load_settings()
     if args.backend and args.backend != settings.provider.backend:
         settings.provider.backend = args.backend
@@ -117,8 +105,6 @@ def analyze(args, cancel):
     full_frame = restore_frame(chart)
     frame = take_snapshot_from_bars(list(full_frame.bars), min(args.bars, len(full_frame.bars)),
                                     full_frame.symbol, full_frame.timeframe)
-    from pa_agent.quant.data import chart_data
-    from pa_agent.quant.snapshots import dataset_hash
     chart = {**chart_data(frame), "source":chart["source"], "captured_at":frame.snapshot_ts_local_ms,
              "market_kind":chart.get("market_kind", "continuous_spot"),
              "request":chart.get("request", {}), "adjustment":chart.get("adjustment", "provider"),
@@ -135,15 +121,14 @@ def analyze(args, cancel):
                                  information_context=information)
     record = engine.submit(frame, cancel, lambda event: print(event.name, file=sys.stderr, flush=True))
     result = writer._sanitize(record.model_dump(), settings.provider.api_key)
-    return {"ok":record.exception is None, "record":result,
-            "quant_evidence":factor_evidence(chart), "dataset":chart}
+    return {"ok":record.exception is None, "record":result, "dataset":chart}
 
 
 def main(argv=None) -> int:
     if sys.stdout is not None and hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
         sys.stderr.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="PA Agent：桌面、harness 与量化研究共用入口")
+    parser = argparse.ArgumentParser(description="PA Agent：桌面与 harness 共用的价格行为分析入口")
     sub = parser.add_subparsers(dest="command", required=True)
     doctor = sub.add_parser("doctor", help="检查本地 harness 安装；不读取密钥")
     doctor.add_argument("--check", choices=["all","codex","workbuddy","hermes"],
@@ -162,26 +147,22 @@ def main(argv=None) -> int:
     sources.add_argument("--query", default="", help="查询资讯；数据源 ID 必填")
     sources.add_argument("--test", action="store_true", help="读取 100 根行情或测试资讯")
     sources.add_argument("--output", help="将结果保存为 JSON")
-    for command in ("analyze", "factors", "research", "mine"):
-        item = sub.add_parser(command)
-        source = item.add_mutually_exclusive_group(required=True)
-        source.add_argument("--input", help="CSV 或冻结数据集 JSON")
-        source.add_argument("--demo", action="store_true", help="模拟数据，非真实行情")
-        source.add_argument("--source", help="内置数据源名称或 sources 命令列出的自定义 ID")
-        item.add_argument("--symbol", default="BTCUSD")
-        item.add_argument("--timeframe", default="1h")
-        item.add_argument("--exchange", default="OANDA")
-        item.add_argument("--market-kind", choices=["continuous_spot", "stock", "futures", "forex"],
-                          help="市场类型；行情来源可自动推断，CSV 股票/期货请明确指定")
-        item.add_argument("--bars", type=int, default=None if command == "analyze" else 100,
-                          help="分析默认沿用保存的K线数量；显式指定可覆盖本次调用")
-        item.add_argument("--output", help="保存完整 JSON 结果")
-        item.add_argument("--config", help="研究或挖掘配置 JSON")
-        if command == "analyze":
-            item.add_argument("--backend", choices=["api","codex","workbuddy","hermes"])
-            item.add_argument("--model", default="")
-            item.add_argument("--executable", default="")
-            item.add_argument("--information", action="append", default=[], help="附加 sources --query 保存的资讯 JSON，可重复使用")
+    item = sub.add_parser("analyze", help="分析已收盘行情或已保存的 OHLCV 快照")
+    source = item.add_mutually_exclusive_group(required=True)
+    source.add_argument("--input", help="CSV 或冻结数据集 JSON")
+    source.add_argument("--source", help="内置数据源名称或 sources 命令列出的自定义 ID")
+    item.add_argument("--symbol", default="BTCUSD")
+    item.add_argument("--timeframe", default="1h")
+    item.add_argument("--exchange", default="OANDA")
+    item.add_argument("--market-kind", choices=["continuous_spot", "stock", "futures", "forex"],
+                      help="市场类型；行情来源可自动推断，CSV 股票/期货请明确指定")
+    item.add_argument("--bars", type=int, default=None,
+                      help="分析默认沿用保存的K线数量；显式指定可覆盖本次调用")
+    item.add_argument("--output", help="保存完整 JSON 结果")
+    item.add_argument("--backend", choices=["api","codex","workbuddy","hermes","dsh","trae"])
+    item.add_argument("--model", default="")
+    item.add_argument("--executable", default="")
+    item.add_argument("--information", action="append", default=[], help="附加 sources --query 保存的资讯 JSON，可重复使用")
     args = parser.parse_args(argv)
     if args.command == "gui":
         from pa_agent.main import main as launch
@@ -228,7 +209,7 @@ def main(argv=None) -> int:
                 result = {"market": [{"id": key, "name": name} for key, name in data_source_choices(settings=settings)],
                           "information": [{"id": p.id, "name": p.name} for p in settings.data_sources.profiles if p.enabled and p.category == "information"]}
             if args.output:
-                from pa_agent.quant.local import atomic_json
+                from pa_agent.util.files import atomic_json
                 atomic_json(Path(args.output), result)
                 result = {"ok": result.get("ok", True), "output": str(Path(args.output).resolve())}
         elif args.command == "integrate":
@@ -271,7 +252,7 @@ def main(argv=None) -> int:
                         checks.append({"backend":backend,"ok":False,"error":str(exc)})
                 result.update(checks=checks,ok=all(check["ok"] for check in checks))
         else:
-            if args.command == "analyze" and args.bars is None:
+            if args.bars is None:
                 from pa_agent.config.settings import load_settings
                 args.bars = load_settings().general.analysis_bar_count
             if not 2 <= args.bars <= 5000:
@@ -279,17 +260,9 @@ def main(argv=None) -> int:
             from pa_agent.util.threading import CancelToken
             cancel = CancelToken()
             signal.signal(signal.SIGINT, lambda *_: cancel.set())
-            if args.command == "analyze":
-                result = analyze(args, cancel)
-            else:
-                from pa_agent.config.paths import DATA_ROOT
-                from pa_agent.quant.local import run_job
-                chart = _load_chart(args, research=args.command != "factors")
-                result = run_job(args.command, chart, _read_json(args.config) if args.config else {},
-                                 DATA_ROOT / "quant", cancel=cancel,
-                                 progress=lambda n,total: print(f"{n}/{total}", file=sys.stderr, flush=True))
+            result = analyze(args, cancel)
             if args.output:
-                from pa_agent.quant.local import atomic_json
+                from pa_agent.util.files import atomic_json
                 atomic_json(Path(args.output), result)
                 print(json.dumps({"ok": result.get("ok", True), "output":str(Path(args.output).resolve())},ensure_ascii=False))
                 return 0 if result.get("ok", True) else 1

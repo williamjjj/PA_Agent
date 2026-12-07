@@ -7,18 +7,22 @@ datas = [(str(root / 'prompt_engineering'), 'prompt_engineering'),
          (str(root / 'pa_agent/gui/theme/dark.qss'), 'pa_agent/gui/theme'),
          (str(root / 'pa_agent/gui/assets/pa-agent.ico'), 'pa_agent/gui/assets'),
          (str(root / 'pa_agent/gui/assets/pa-agent.png'), 'pa_agent/gui/assets'),
-         (str(root / 'LICENSE'), '.'), (str(root / 'third_party'), 'third_party'),
+         (str(root / 'LICENSE'), '.'),
          (str(root / 'integrations'), 'integrations')]
 datas += collect_data_files('akshare') + collect_data_files('curl_cffi')
-datas += collect_data_files('pa_agent.quant', include_py_files=True)
 for package in ('pa-agent', 'tiktoken', 'openai', 'jsonschema', 'jsonschema-specifications',
                 'PyQt6', 'PyQt6-Qt6', 'numpy', 'pandas', 'cryptography', 'akshare',
                 'curl_cffi', 'yfinance', 'mcp', 'httpx-sse'):
     datas += copy_metadata(package)
-hiddenimports = collect_submodules('pa_agent') + collect_submodules('tiktoken_ext')
+retired_modules = ('pa_agent.quant', 'pa_agent.gui.quant_dialog',
+                   'pa_agent.gui.quant_source_worker', 'pa_agent.gui.feishu_settings_dialog',
+                   'pa_agent.notify.feishu_notifier')
+hiddenimports = collect_submodules('pa_agent', filter=lambda name: not any(
+    name == retired or name.startswith(retired + '.') for retired in retired_modules))
+hiddenimports += collect_submodules('tiktoken_ext')
 hiddenimports += ['tvDatafeed','MetaTrader5','win32api','win32job','win32crypt',
                   'numpy','pandas','pyqtgraph','akshare','baostock','tushare','yfinance']
-exclude = ['pa_agent.demo','PySide6','PyQt5','PyQt6.QtWebEngineWidgets','PyQt6.QtWebEngineCore',
+exclude = [*retired_modules, 'pa_agent.demo','PySide6','PyQt5','PyQt6.QtWebEngineWidgets','PyQt6.QtWebEngineCore',
            'IPython','notebook','jupyter','matplotlib','scipy','pytest','hypothesis','tkinter']
 a = Analysis([str(root/'packaging/gui_entry.py'), str(root/'packaging/cli_entry.py')],
              pathex=[str(root)], binaries=[], datas=datas, hiddenimports=hiddenimports,

@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.69.2"
+  #define AppVersion "1.70.0"
 #endif
 [Setup]
 AppId={{3846C087-2D0A-4D6B-8565-C0440479351D}
@@ -27,6 +27,8 @@ UninstallDisplayIcon={app}\PA-Agent.exe
 ; Replace only this application's version metadata during an in-place update.
 Type: filesandordirs; Name: "{app}\_internal\pa_agent-*.dist-info"
 Type: filesandordirs; Name: "{app}\_internal\pa_agent.egg-info"
+; Retired program assets only; user data/quant remains intact.
+Type: filesandordirs; Name: "{app}\_internal\third_party\AlphaGPT"
 
 [Files]
 ; Match the root user-data folder only; provider packages also contain data/.

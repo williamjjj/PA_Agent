@@ -487,7 +487,7 @@ JSON 字符串内不要用英文双引号强调，改用「」或不用引号。
 - `decision_trace[10.3].reason` 中的入场/止损/目标数字必须与 `decision` 三价一致（勿用未写入 decision 的中间价）
 - 做多：风险点数 = entry − stop，回报点数 = take_profit_price − entry；做空：风险 = stop − entry，回报 = entry − take_profit_price
 - 盈亏比 = 回报 ÷ 风险（程序与界面只认此公式；reasoning 中写的 RR 必须与三价一致，否则校验失败）
-- **无盈亏比上限（模型侧）**：按结构自由定 entry / TP1 / TP2 / stop；**禁止**为凑 RR 而缩小 TP1 或贴噪音止损。程序会在 RR>1.0 时自动向外扩 stop（保持 TP1/TP2 不变）。
+- **无盈亏比上限**：按结构确定 entry / TP1 / TP2 / stop；程序保留结构止损，不为凑 RR 自动扩 stop。须满足 RR≥1、交易者方程及 §10.1–10.2 的止损约束；未通过则明确不下单。**禁止**为凑 RR 缩小 TP1、扩大结构止损或贴噪音止损。
 - **定价顺序（推荐）**：
   1. 定 **entry**（结构位/边界/回撤位或突破极值±跳动）
   2. 定 **take_profit_price（TP1）** 于最近有效结构目标（通道对边、区间对侧、前 swing 等）
@@ -663,6 +663,11 @@ _NEXT_BAR_PREDICTION_INSTRUCTION = """\
 
 完成 decision / decision_trace / terminal 后，必须在阶段二 JSON 顶层追加键 `next_bar_prediction`，
 表达对下一根（尚未开始或正在形成）K线收盘后的方向预测，形如：
+
+方向与产品评分采用同一明确口径（next-candle-body-atr15-v1）：下一根 K 线的 close-open，
+以当前快照 K1 的 ATR14 冻结计算中性带 ±0.15×ATR14；大于上界为 bullish，小于下界为 bearish，
+落在中性带内（含边界）为 neutral。这是本产品的预测/评分定义，不是交易所的 K 线分类。
+ATR14 缺失、非正或无效时设 unpredictable=true，不以 close=open 代替中性带。
 
 "next_bar_prediction": {
   "direction": "bullish|bearish|neutral",
@@ -911,6 +916,10 @@ class PromptAssembler:
         self._prompt_dir = prompt_dir
         self._experience_reader = experience_reader
         self._prompt_settings = prompt_settings
+        self._market_context = None
+        self._market_frame_id = None
+        self._previous_market_context = None
+        self._market_shift = 0
         self._txt_cache: dict[str, str] = {}
 
     def _load_full_strategy_library(self) -> bool:
@@ -978,12 +987,13 @@ class PromptAssembler:
     @staticmethod
     def _compact_table(lines: list[str]) -> str:
         """Remove presentation padding, preserving every table cell verbatim."""
-        compact = ["（数据表为 TSV：列以制表符分隔；全部数值、序号及特征均保留。）"]
+        compact = []
         for line in lines:
             if line and set(line) <= {"-", "+"}:
                 continue
             compact.append("\t".join(cell.strip() for cell in line.split("|"))
                            if "|" in line else line)
+        compact.append("（数据表为 TSV：列以制表符分隔；全部数值、序号及特征均保留。）")
         return "\n".join(compact)
 
     @staticmethod
@@ -1059,10 +1069,37 @@ class PromptAssembler:
             return prompt
         return inject_market_features_section(prompt, block)
 
+    def _market_data_first(self, content: str, frame: KlineFrame,
+                           kline_table: str, feature_table: str) -> str:
+        """Share an exact, complete data prefix across both stage requests.
+
+        No cell is removed or rounded. Task instructions remain after the data,
+        where providers can reuse the common prefix independently of task text.
+        """
+        if not getattr(self._prompt_settings, "market_data_first", True):
+            return content
+        task = content.replace(kline_table, "（完整 K 线表见本消息开头的共享行情数据。）", 1)
+        task = task.replace(feature_table, "（完整几何特征表见本消息开头的共享行情数据。）", 1)
+        task = task.replace("本消息下方附有完整 K 线表与几何特征。", "完整 K 线表与几何特征已置于本消息开头。")
+        if self._market_frame_id != id(frame):
+            from pa_agent.ai.cached_market_prefix import build_market_context
+
+            use_delta = getattr(self._prompt_settings, "incremental_context_mode", "full") == "cached_delta"
+            self._market_context = build_market_context(
+                frame, (kline_table, feature_table),
+                previous=self._previous_market_context if use_delta else None,
+                shift=self._market_shift,
+            )
+            self._market_frame_id = id(frame)
+        return self._market_context["prefix"] + "\n\n## 当前阶段任务\n\n" + task
+
     # ── Stage 1 ───────────────────────────────────────────────────────────────
 
     def build_stage1(self, frame: KlineFrame, *, analysis_mode: str = "original") -> list[dict]:
         """Build the message list for Stage 1 (market diagnosis)."""
+        self._market_frame_id = None
+        self._previous_market_context = None
+        self._market_shift = 0
         system_content = self._build_stage1_system_prompt()
         user_content = self._build_stage1_user_prompt(frame, analysis_mode=analysis_mode)
 
@@ -1128,6 +1165,9 @@ class PromptAssembler:
         guarantees the table the model reads always matches current reality and
         the re-indexed coordinate system the incremental prompt describes.
         """
+        self._market_frame_id = None
+        self._previous_market_context = getattr(previous_record, "prompt_context", None)
+        self._market_shift = int(new_bar_count or 0)
         prev_s1_response = getattr(previous_record, "stage1_response", None) or {}
 
         # Extract previous Stage 1 assistant reply content
@@ -1306,7 +1346,7 @@ class PromptAssembler:
                 f"**长程背景**（当前仅 {n_bars} 根，不足 41 根，与近期窗口重叠；"
                 f"以程序预填 §2.2 为准）：\n"
             )
-        return (
+        user_content = (
             "## 阶段一任务\n\n"
             "你现在只执行阶段一：市场诊断与闸门判断。不要评估具体下单、止损、止盈或仓位。\n\n"
             f"{stage1_context}\n\n"
@@ -1340,6 +1380,7 @@ class PromptAssembler:
             + f"请根据以上数据，严格输出阶段一 JSON 诊断结果。\n\n"
             f"{_STAGE1_TAIL_REMINDER}"
         )
+        return self._market_data_first(user_content, frame, kline_table, feature_table)
 
     def _build_incremental_stage1_user_prompt(
         self,
@@ -1765,7 +1806,7 @@ class PromptAssembler:
             if omit_kline_block
             else "本消息下方附有完整 K 线表与几何特征。\n\n"
         )
-        return (
+        user_content = (
             f"{_STAGE2_API_TASK_RULE}\n\n"
             "## 阶段二任务\n\n"
             "你现在独立执行阶段二：交易决策、风险收益和下单方式评估（基于阶段一诊断结果）。\n"
@@ -1783,6 +1824,9 @@ class PromptAssembler:
             f"注意:如果判断不下单,entry_price、take_profit_price、take_profit_price_2、stop_loss_price、order_direction 必须全部为 null。\n\n"
             f"{_STAGE2_TAIL_REMINDER}"
         )
+        if omit_kline_block:
+            return user_content
+        return self._market_data_first(user_content, frame, kline_table, feature_table)
 
     def stage2_system_prompt_only(
         self,

@@ -51,10 +51,17 @@ def find_latest_successful_record(
     symbol: str,
     timeframe: str,
     directory: Path | None = None,
+    identity: dict | None = None,
 ) -> AnalysisRecord | None:
     """Find the newest full successful record for a symbol/timeframe."""
     root = directory or RECORDS_PENDING_DIR
-    cache_key = (str(root.resolve()), symbol, timeframe)
+    scope = None
+    if identity is not None:
+        from pa_agent.records.rolling_review import market_key
+
+        scope = market_key(symbol, timeframe, identity)[1]
+    cache_key = (str(root.resolve()), symbol, timeframe,
+                 json.dumps(scope, sort_keys=True) if scope else "")
     try:
         dir_mtime = root.stat().st_mtime if root.is_dir() else 0.0
     except OSError:
@@ -70,6 +77,8 @@ def find_latest_successful_record(
             continue
         if record.meta.symbol != symbol or record.meta.timeframe != timeframe:
             continue
+        if scope is not None and record_market_identity(record) != scope:
+            continue
         if record.exception is not None:
             continue
         if not record.stage1_diagnosis or not record.stage2_decision:
@@ -82,7 +91,13 @@ def find_latest_successful_record(
     return result
 
 
-_LATEST_RECORD_CACHE: dict[tuple[str, str, str], tuple[float, AnalysisRecord | None]] = {}
+_LATEST_RECORD_CACHE: dict[tuple[str, str, str, str], tuple[float, AnalysisRecord | None]] = {}
+
+
+def record_market_identity(record: AnalysisRecord) -> dict | None:
+    learning = record.learning or {}
+    return (learning.get("identity") or (learning.get("summary_used") or {}).get("identity")
+            or (learning.get("evaluation") or {}).get("identity"))
 
 
 def invalidate_latest_record_cache() -> None:

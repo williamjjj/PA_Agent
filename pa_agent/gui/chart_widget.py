@@ -8,18 +8,21 @@ Tasks 14.2 + 14.5:
 from __future__ import annotations
 
 import math
+import time
 from datetime import datetime
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QFontMetricsF
+from PyQt6.QtGui import QColor, QFont, QFontMetricsF
 
 from pa_agent.gui.widgets.candle_series_item import CandleSeriesItem
 from pa_agent.gui.widgets.overlay_lines import OverlayLines
 from pa_agent.gui.widgets.seq_label_item import SeqLabelItem
 from pa_agent.util.trade_metrics import is_long_direction
+from pa_agent.gui.theme import palette, semantic_color, theme_manager
+from pa_agent.gui.theme.palette import apply_plot_palette, normalize_grid
 
 if TYPE_CHECKING:
     from pa_agent.data.base import KlineFrame
@@ -27,7 +30,6 @@ if TYPE_CHECKING:
 # ── Constants ─────────────────────────────────────────────────────────────────
 
 _TIMER_INTERVAL_MS = 33  # ~30 Hz
-_EMA_COLOR = (255, 200, 0)  # amber
 _NO_ORDER_TEXT = "不下单"
 _X_MARGIN_BARS = 0.65
 _Y_PADDING_RATIO = 0.07
@@ -134,6 +136,10 @@ class ChartWidget(pg.PlotWidget):
         self._sr_items: list[pg.GraphicsItem] = []  # support/resistance level lines
         self._pending_decision: dict | None = None
         self._direction_items: list[pg.GraphicsItem] = []
+        self._grid_settings = normalize_grid()
+        self._annotation_settings = {"forecast": True, "orders": True}
+        self._indicator_colors: dict[str, str] = {}
+        self._support_resistance_levels = []
         self._seq_label_font_pt: int = 11
         self._fit_on_next_render: bool = False
         self._first_frame_fitted: bool = False
@@ -175,8 +181,48 @@ class ChartWidget(pg.PlotWidget):
         self._timer.setInterval(_TIMER_INTERVAL_MS)
         self._timer.timeout.connect(self._on_timer)
         self._timer.start()
+        theme_manager().changed.connect(self.apply_theme)
+        self.apply_theme()
 
     # ── Public API ────────────────────────────────────────────────────────────
+
+    def apply_theme(self, _mode=None) -> None:
+        colors = palette()
+        apply_plot_palette(self, self._grid_settings)
+        self._candle_series.refresh_palette()
+        for line in (self._crosshair_x, self._crosshair_y):
+            line.setPen(pg.mkPen(colors["grid"], width=1, style=Qt.PenStyle.DashLine))
+        self._last_price_line.label.setColor(colors["text"])
+        self._last_price_line.label.fill = pg.mkBrush(colors["panel"])
+        if self._ema_line is not None:
+            self._ema_line.setPen(pg.mkPen(colors["accent"], width=1))
+        for name, line in self._indicator_lines.items():
+            line.setPen(pg.mkPen(semantic_color(self._indicator_colors[name]), width=1.25))
+        for label in self._seq_labels:
+            label.setColor(colors["muted"])
+        if self._latest_frame is not None and self._latest_frame.bars:
+            bar = self._latest_frame.bars[0]
+            self._last_price_line.setPen(pg.mkPen(colors["up" if bar.close >= bar.open else "down"],
+                                                width=1, style=Qt.PenStyle.DotLine))
+        for item in self._drawings:
+            color = colors["accent"] if isinstance(item, pg.InfiniteLine) else colors["blue"]
+            item.setPen(pg.mkPen(color, width=1.3))
+            if isinstance(item, pg.InfiniteLine):
+                item.label.setColor(color)
+        self._overlay.apply_theme()
+        if self._support_resistance_levels:
+            self.set_support_resistance(self._support_resistance_levels)
+        self._update_direction_marker()
+
+    def set_grid_settings(self, settings: dict) -> None:
+        self._grid_settings = normalize_grid(settings)
+        apply_plot_palette(self, self._grid_settings)
+
+    def set_annotation_settings(self, settings: dict) -> None:
+        self._annotation_settings.update({key: bool(settings[key]) for key in ("forecast", "orders")
+                                          if key in settings})
+        if self._pending_decision is not None:
+            self.set_decision(self._pending_decision)
 
     def set_sequence_labels_visible(self, visible: bool) -> None:
         self._show_sequence_labels = bool(visible)
@@ -190,6 +236,7 @@ class ChartWidget(pg.PlotWidget):
     def set_indicator_lines(self, series: dict[str, tuple[np.ndarray, str]]) -> None:
         """Reuse a bounded line object for each selected overlay."""
         self._indicator_values = {key: values for key, (values, _color) in series.items()}
+        self._indicator_colors = {key: color for key, (_values, color) in series.items()}
         for key in list(self._indicator_lines):
             if key not in series:
                 self.removeItem(self._indicator_lines.pop(key))
@@ -198,7 +245,7 @@ class ChartWidget(pg.PlotWidget):
                 self._indicator_lines[key] = pg.PlotDataItem(connect="finite")
                 self.addItem(self._indicator_lines[key])
             item = self._indicator_lines[key]
-            item.setPen(pg.mkPen(color, width=1.25))
+            item.setPen(pg.mkPen(semantic_color(color), width=1.25))
             item.setData(np.arange(len(values)), values, connect="finite")
             item.show()
 
@@ -315,6 +362,10 @@ class ChartWidget(pg.PlotWidget):
         self._timer.start()
         super().showEvent(event)
 
+    def closeEvent(self, event):
+        self._timer.stop()
+        super().closeEvent(event)
+
     def set_seq_label_font_pt(self, point_size: int) -> None:
         """Set K-line sequence label font size and refresh the chart if needed."""
         point_size = max(6, min(24, int(point_size)))
@@ -389,16 +440,20 @@ class ChartWidget(pg.PlotWidget):
 
     def set_decision(self, decision: dict) -> None:
         """Draw or clear entry/TP/SL lines and direction marker from the AI decision."""
+        decision = dict(decision)
+        frame = self._latest_frame
+        if frame is not None and frame.bars:
+            decision.setdefault("chart_anchor_ts", frame.bars[0].ts_open)
+        decision.setdefault("chart_issued_at_ms", int(time.time() * 1000))
+        self._pending_decision = decision
         order_type = decision.get("order_type", _NO_ORDER_TEXT)
         overlay_active = bool(decision.get("chart_overlay_active"))
 
-        if order_type == _NO_ORDER_TEXT and not overlay_active:
-            self._pending_decision = None
+        if (order_type == _NO_ORDER_TEXT and not overlay_active) or not self._annotation_settings["orders"]:
             self._overlay.clear_lines(self)
-            self._clear_direction_marker()
+            self._update_direction_marker()
             return
 
-        self._pending_decision = decision
         entry = decision.get("entry_price")
         tp = decision.get("take_profit_price")
         tp2 = decision.get("take_profit_price_2")
@@ -437,6 +492,7 @@ class ChartWidget(pg.PlotWidget):
             List of ``StructureLevel`` objects (from ``pa_agent.gui.support_resistance``).
             Supports are drawn in green, resistances in red/amber.
         """
+        self._support_resistance_levels = list(levels)
         plot = self.getPlotItem()
         for item in self._sr_items:
             plot.removeItem(item)
@@ -452,11 +508,11 @@ class ChartWidget(pg.PlotWidget):
                 continue
 
             if kind == "support":
-                color = (34, 197, 94, 180)    # green
-                text_color = (134, 239, 172)   # light green
+                base = QColor(palette()["up"])
             else:
-                color = (245, 158, 11, 180)    # amber
-                text_color = (251, 191, 36)    # yellow
+                base = QColor(palette()["accent"])
+            color = (base.red(), base.green(), base.blue(), 180)
+            text_color = base
 
             # Draw the midline
             line = pg.InfiniteLine(
@@ -507,6 +563,7 @@ class ChartWidget(pg.PlotWidget):
 
     def clear_support_resistance(self) -> None:
         """Remove all support/resistance lines from the chart."""
+        self._support_resistance_levels = []
         plot = self.getPlotItem()
         for item in self._sr_items:
             plot.removeItem(item)
@@ -645,9 +702,9 @@ class ChartWidget(pg.PlotWidget):
         # EMA20 line (slightly dimmed through forming bar)
         if ema_x:
             newest_forming = len(bars) > 0 and not bars[0].closed
-            ema_color: tuple[int, ...] = _EMA_COLOR
+            ema_color = QColor(palette()["accent"])
             if newest_forming:
-                ema_color = (255, 200, 0, 140)
+                ema_color.setAlpha(140)
             if self._ema_line is None:
                 self._ema_line = pg.PlotDataItem()
                 self.addItem(self._ema_line)
@@ -661,7 +718,7 @@ class ChartWidget(pg.PlotWidget):
 
         self._update_direction_marker()
         self._last_price_line.setPos(bars[0].close)
-        self._last_price_line.setPen(pg.mkPen("#26c49a" if bars[0].close >= bars[0].open else "#ef6172",
+        self._last_price_line.setPen(pg.mkPen(palette()["up" if bars[0].close >= bars[0].open else "down"],
                                             width=1, style=Qt.PenStyle.DotLine))
         self._last_price_line.show()
         # InfLineLabel skips its position callback while hidden on first load.
@@ -699,6 +756,7 @@ class ChartWidget(pg.PlotWidget):
             else:
                 label.setText(f"#{bar.seq}")
                 label.setPos(float(x), bar.high)
+            label.setColor(palette()["muted"])
         self._seq_labels = list(self._labels_by_x.values())
 
     def _view_ranges_for_frame(
@@ -721,7 +779,8 @@ class ChartWidget(pg.PlotWidget):
                 y_max = max(y_max, ema_val)
 
         decision = self._pending_decision
-        if decision is not None:
+        if (decision is not None and self._annotation_settings["orders"] and
+                (decision.get("order_type", _NO_ORDER_TEXT) != _NO_ORDER_TEXT or decision.get("chart_overlay_active"))):
             for key in (
                 "entry_price",
                 "take_profit_price",
@@ -760,55 +819,86 @@ class ChartWidget(pg.PlotWidget):
         self._direction_items.clear()
 
     def _update_direction_marker(self) -> None:
-        """Draw ▲/▼ at newest bar × entry price for long/short."""
+        """Anchor the latest forecast and unexecuted order advice to its frozen bar."""
         self._clear_direction_marker()
         decision = self._pending_decision
         frame = self._latest_frame
-        if decision is None or frame is None:
+        if decision is None or frame is None or not frame.bars:
             return
-        if (
-            decision.get("order_type", _NO_ORDER_TEXT) == _NO_ORDER_TEXT
-            and not decision.get("chart_overlay_active")
-        ):
+        anchor_ts = decision.get("chart_anchor_ts")
+        if anchor_ts is None:
+            anchor_ts = decision["chart_anchor_ts"] = frame.bars[0].ts_open
+        bars = list(reversed(frame.bars))
+        index = next((i for i, bar in enumerate(bars) if bar.ts_open == anchor_ts), None)
+        if index is None:
             return
+        bar = bars[index]
+        colors = palette()
+        issued_ms = int(decision.get("chart_issued_at_ms") or 0)
+        issued = datetime.fromtimestamp(issued_ms / 1000).strftime("%m/%d %H:%M:%S") if issued_ms else ""
+        prediction = decision.get("next_bar_prediction") or decision.get("next_cycle_prediction") or {}
+        forecast_kind = "下根" if decision.get("next_bar_prediction") else "下周期"
+        direction = str(prediction.get("direction") or "").lower()
+        direction_value = {"bullish": 1, "up": 1, "上涨": 1, "看涨": 1,
+                           "bearish": -1, "down": -1, "下跌": -1, "看跌": -1,
+                           "neutral": 0, "sideways": 0, "震荡": 0}.get(direction)
+        no_order = decision.get("order_type", _NO_ORDER_TEXT) == _NO_ORDER_TEXT
+        if self._annotation_settings["forecast"] and prediction:
+            text = "暂不预测" if prediction.get("unpredictable") or direction_value is None else {
+                1: f"{forecast_kind}看涨", -1: f"{forecast_kind}看跌", 0: f"{forecast_kind}震荡"}[direction_value]
+            status = str(decision.get("chart_prediction_status") or "")
+            if forecast_kind == "下根" and not status and issued_ms:
+                from pa_agent.records.outcome_metrics import forecast_timing
+                target_ts = min((item.ts_open for item in frame.bars
+                                 if item.ts_open > anchor_ts), default=None)
+                timing = forecast_timing(anchor_ts, frame.timeframe, issued_ms,
+                                         target_bar_ts=target_ts)
+                if timing["status"] == "late":
+                    status = "late"
+                elif timing.get("scheduled_lag_ms", 0) > 0:
+                    status = "awaiting_target"
+            if status in {"late", "expired", "late_for_target", "expired_next_bar"}:
+                text += " · 迟到/已过期"
+            if issued:
+                text += " · " + issued[-8:]
+            if status == "awaiting_target":
+                text += "\n晚于预计开盘 · 待行情核验"
+            if no_order:
+                text += "\n不下单 · 未执行"
+            color = colors["up" if direction_value == 1 else "down" if direction_value == -1 else "muted"]
+            self._add_annotation(index, bar.high, text, color, direction_value, issued, above=True)
+        elif no_order and self._annotation_settings["orders"]:
+            self._add_annotation(index, bar.high, "不下单 · 未执行", colors["muted"], None, issued, above=True)
 
-        entry = decision.get("entry_price")
-        if entry is None:
-            return
-        try:
-            entry_f = float(entry)
-        except (TypeError, ValueError):
-            return
+        if self._annotation_settings["orders"] and (not no_order or decision.get("chart_overlay_active")):
+            long = is_long_direction(decision.get("order_direction"))
+            try:
+                entry = float(decision.get("entry_price"))
+            except (TypeError, ValueError):
+                return
+            if long is None or not math.isfinite(entry):
+                return
+            text = ("延续做多方案" if long else "延续做空方案") if no_order else ("做多建议" if long else "做空建议")
+            self._add_annotation(index, entry, text + " · 未执行", colors["up" if long else "down"],
+                                 1 if long else -1, issued, above=False)
 
-        n = len(frame.bars)
-        if n == 0:
-            return
-
-        long = is_long_direction(decision.get("order_direction"))
-        if long is True:
-            symbol, color = "▲", (63, 185, 80)
-            anchor = (0.5, 1.0)
-        elif long is False:
-            symbol, color = "▼", (248, 81, 73)
-            anchor = (0.5, 0.0)
-        else:
-            return
-
-        x_pos = float(n - 1)
-        marker = pg.TextItem(
-            text=symbol,
-            color=color,
-            anchor=anchor,
-        )
-        from PyQt6.QtGui import QFont
-
-        font = QFont()
-        font.setPointSize(14)
-        font.setBold(True)
-        marker.setFont(font)
-        marker.setPos(x_pos, entry_f)
-        self.addItem(marker)
-        self._direction_items.append(marker)
+    def _add_annotation(self, index, price, text, color, direction, issued, *, above):
+        tooltip = f"{text.replace(chr(10), '；')}\n分析完成：{issued}\n标记固定在分析使用的已收盘 K 线上。"
+        if direction is not None:
+            arrow = pg.ArrowItem(pos=(index, price), angle={1: -90, -1: 90, 0: 180}[direction],
+                                 headLen=14, tailLen=12, tailWidth=3, pen=pg.mkPen(color), brush=color)
+            arrow.setToolTip(tooltip)
+            arrow.setZValue(40)
+            self.addItem(arrow, ignoreBounds=True)
+            self._direction_items.append(arrow)
+        label = pg.TextItem(text=text, color=color, anchor=(1.02, 1.35 if above else -.35),
+                            fill=pg.mkBrush(palette()["canvas"]))
+        label.setFont(QFont("Microsoft YaHei UI", 9))
+        label.setPos(index, price)
+        label.setToolTip(tooltip)
+        label.setZValue(41)
+        self.addItem(label, ignoreBounds=True)
+        self._direction_items.append(label)
 
     def _clear_candles_and_labels(self) -> None:
         """Clear drawing caches while retaining the reusable candle item."""

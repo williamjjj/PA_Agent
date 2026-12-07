@@ -13,6 +13,8 @@ MAX_CONTEXT_CHARS = 24000
 
 
 def query_information(profile: SourceProfile, query: str, symbol: str, timeframe: str) -> dict:
+    if profile.transport.startswith("mcp_") and profile.mcp_catalog:
+        return query_mcp_information(profile, query, symbol, timeframe)
     variables = {"query": query, "symbol": symbol, "timeframe": timeframe, "limit": "20"}
     result = (
         request_json(profile, variables)
@@ -28,6 +30,7 @@ def query_information(profile: SourceProfile, query: str, symbol: str, timeframe
         "source": profile.name,
         "tool": profile.mcp_tool if profile.transport.startswith("mcp_") else "HTTP API",
         "symbol": symbol,
+        "timeframe": timeframe,
         "query": query,
         "captured_at": datetime.now(UTC).isoformat(),
         "content": content[:16000],
@@ -43,13 +46,68 @@ def query_information(profile: SourceProfile, query: str, symbol: str, timeframe
     return snapshot
 
 
-def selected_context(snapshots: list[dict], symbol: str) -> list[dict]:
-    """Freeze bounded evidence for the currently selected symbol only."""
+def query_mcp_information(profile: SourceProfile, query: str, symbol: str, timeframe: str, provider=None) -> dict:
+    from pa_agent.data.mcp_setup import mcp_query
+
+    result = mcp_query(profile, query, symbol, timeframe, provider=provider)
+    content = json.dumps(result, ensure_ascii=False, indent=2)
+    snapshot = {
+        "id": uuid4().hex,
+        "source_id": profile.id,
+        "source": profile.name,
+        "tool": ", ".join(item["tool"] for item in result.get("results", [])),
+        "symbol": symbol,
+        "timeframe": timeframe,
+        "query": query,
+        "captured_at": datetime.now(UTC).isoformat(),
+        "content": content[:16000],
+        "truncated": len(content) > 16000,
+    }
+    from pa_agent.config.paths import DATA_ROOT
+
+    directory = DATA_ROOT / "information"
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / (snapshot["id"] + ".json")).write_text(
+        json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return snapshot
+
+
+def selected_context(snapshots: list[dict], symbol: str, *, identity=None, max_age_seconds=None, now=None) -> list[dict]:
+    """Freeze market-scoped evidence; expire automatic news, retain selected documents."""
     selected = []
     budget = MAX_CONTEXT_CHARS
-    for snapshot in snapshots[-4:]:
-        if snapshot.get("symbol") != symbol or budget <= 0:
+    current = now or datetime.now(UTC)
+    unique = {}
+    for snapshot in snapshots:
+        if snapshot.get("symbol") != symbol:
             continue
+        market = snapshot.get("market_identity") or {}
+        if identity and market and any(
+            str(market.get(key, "")) != str(identity.get(key, ""))
+            for key in ("symbol", "source", "exchange")
+        ):
+            continue
+        if max_age_seconds is not None and snapshot.get("automatic"):
+            try:
+                captured = datetime.fromisoformat(snapshot["captured_at"].replace("Z", "+00:00"))
+                if captured.tzinfo is None:
+                    captured = captured.replace(tzinfo=UTC)
+                age = (current - captured).total_seconds()
+                if age < -5 or age > max_age_seconds:
+                    continue
+            except (KeyError, TypeError, ValueError):
+                continue
+        if snapshot.get("automatic"):
+            key = ("automatic", snapshot.get("source_id"),
+                   tuple(str(market.get(key, "")) for key in ("symbol", "source", "exchange", "timeframe")))
+        else:
+            key = ("manual", snapshot.get("id", id(snapshot)))
+        unique.pop(key, None)
+        unique[key] = snapshot
+    for snapshot in list(unique.values())[-4:]:
+        if budget <= 0:
+            break
         content = str(snapshot.get("content", ""))[:budget]
         budget -= len(content)
         selected.append(

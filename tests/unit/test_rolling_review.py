@@ -141,3 +141,42 @@ def test_closed_stock_daily_bar_uses_observed_session_not_24_hour_end(tmp_path):
     store.register(record,initial,CONTEXT,quote,completed_at_ms=initial.snapshot_ts_local_ms)
     result = store.evaluate(day(1),CONTEXT,as_of_ms=day(1).snapshot_ts_local_ms)
     assert result["consecutive"] == 1
+
+
+def test_legacy_summary_is_derived_from_same_ten_samples_without_rewriting(tmp_path):
+    import json
+    store = ReviewStore(tmp_path / "learning.sqlite3")
+    register(store, 0)
+    for index in range(1, 11):
+        store.evaluate(frame(index), CONTEXT, as_of_ms=frame(index).snapshot_ts_local_ms)
+        register(store, index)
+    with store._connect() as db:
+        row = db.execute("SELECT id,payload FROM summaries").fetchone()
+        original = json.loads(row[1])
+        original.pop("rule_version")
+        original["text"] = "original historical wording"
+        raw = json.dumps(original)
+        db.execute("UPDATE summaries SET payload=? WHERE id=?", (raw, row[0]))
+    derived = store.latest_summary("QQQ", "5m", CONTEXT, as_of_ms=frame(11).snapshot_ts_local_ms)
+    assert derived["original_summary_id"] == original["id"]
+    assert derived["evaluation_ids"] == original["evaluation_ids"]
+    assert derived["rule_version"] == "rolling-review-v2"
+    assert derived["text"] != original["text"]
+    with store._connect() as db:
+        assert db.execute("SELECT payload FROM summaries").fetchone()[0] == raw
+
+
+def test_disabled_learning_still_preserves_source_identity_for_readonly_metrics(tmp_path, monkeypatch):
+    from pa_agent.config.settings import Settings
+    from pa_agent.orchestrator.two_stage import TwoStageOrchestrator
+    import pa_agent.config.paths as paths
+
+    monkeypatch.setattr(paths, "DATA_ROOT", tmp_path)
+    engine = TwoStageOrchestrator.__new__(TwoStageOrchestrator)
+    engine._learning_context, engine._settings = CONTEXT, Settings()
+    engine._settings.general.auto_review_enabled = False
+    record = SimpleNamespace(learning={})
+    engine._prepare_review(record, frame(0), True)
+    assert record.learning["enabled"] is False
+    assert record.learning["identity"]["source"] == CONTEXT["source"]
+    assert engine._review_store is None and not (tmp_path / "learning").exists()

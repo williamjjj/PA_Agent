@@ -60,6 +60,9 @@ def build_messages(frame: Any, stage: str) -> list[dict[str, str]]:
     context = {"symbol": getattr(frame, "symbol", ""),
                "timeframe": getattr(frame, "timeframe", ""), "bars_oldest_to_newest": bars,
                "latest_closed_bar": bars[-1] if bars else None}
+    from pa_agent.records.outcome_metrics import prediction_definition
+
+    context["next_bar_definition"] = prediction_definition(frame)
     system = (
         "你是价格行为分析助手。仅依据给定已收盘K线，返回一个JSON对象，使用中文解释。"
         "只输出决策和未来走势预期，不输出决策树、逐节点推理或其他诊断。"
@@ -71,6 +74,9 @@ def build_messages(frame: Any, stage: str) -> list[dict[str, str]]:
         "做多stop<entry<target，做空target<entry<stop。"
         "next_bar_prediction和next_cycle_prediction各包含direction(bullish/bearish/neutral)、"
         "reasoning(未来怎样走、什么条件下失效)。无法判断时direction=null、unpredictable=true。"
+        "下一根方向按close-open与next_bar_definition的冻结±0.15ATR14中性带比较："
+        "高于上界bullish，低于下界bearish，带内含边界neutral；缺有效ATR时unpredictable=true。"
+        "这是产品预测评分口径，不是交易所分类。"
         "不要编造概率、置信度或未提供的行情。"
     )
     return [{"role": "system", "content": system},

@@ -54,8 +54,8 @@ class AISidebar(QWidget):
         ):
             edit.setProperty("code", True)
 
-        self._tabs.addTab(self.stream, "实时")
         for page, title in (
+            (self.stream, "实时"),
             (self.decision_tree, "决策树"),
             (self.decision_flow_viz, "决策树可视化"),
             (self.decision, "决策"),
@@ -63,8 +63,8 @@ class AISidebar(QWidget):
             (self.debug, "原始"),
             (self.prompt_files, "调试"),
         ):
-            # Hidden diagnostic pages have large layout minimums. Their scroll
-            # viewports must not enlarge the entire trading window on a laptop.
+            # Preserve access to tall stream controls and diagnostics on laptops.
+            # Page layout minimums must not enlarge the entire trading window.
             viewport = QScrollArea()
             viewport.setFrameShape(QFrame.Shape.NoFrame)
             viewport.setWidgetResizable(True)

@@ -22,11 +22,16 @@ from pa_agent.gui.data_sources_dialog import ConnectionWorker, DataSourcesDialog
 
 
 class InformationDialog(QDialog):
-    def __init__(self, ctx, symbol, timeframe, parent=None):
+    def __init__(self, ctx, symbol, timeframe, parent=None, *, identity=None):
         super().__init__(parent)
         self.setWindowTitle("资讯与 MCP · 查询与分析资料")
         self.resize(920, 680)
         self._ctx, self._symbol, self._timeframe = ctx, symbol, timeframe
+        self._identity = dict(identity or {
+            "symbol": symbol, "timeframe": timeframe,
+            "source": ctx.settings.general.last_data_source,
+            "exchange": ctx.settings.general.last_tradingview_exchange,
+        })
         self._worker = None
         self._result = None
         root = QVBoxLayout(self)
@@ -118,9 +123,13 @@ class InformationDialog(QDialog):
             return
         query = self._query.text().strip()
         profile = profile.model_copy(deep=True)
-        worker = self._worker = ConnectionWorker(
-            lambda: query_information(profile, query, self._symbol, self._timeframe), self
-        )
+        from pa_agent.data.information import query_mcp_information
+        provider = self._ctx.settings.provider.model_copy(deep=True)
+        def request():
+            if profile.transport.startswith("mcp_") and profile.mcp_catalog:
+                return query_mcp_information(profile, query, self._symbol, self._timeframe, provider=provider)
+            return query_information(profile, query, self._symbol, self._timeframe)
+        worker = self._worker = ConnectionWorker(request, self)
         worker.completed.connect(self._show_result)
         worker.failed.connect(self._status.setText)
         worker.finished.connect(self._done)
@@ -133,6 +142,7 @@ class InformationDialog(QDialog):
         worker.start()
 
     def _show_result(self, result):
+        result = {**result, "market_identity": self._identity}
         self._result = result
         self._article_view.setHtml(render_information(result))
         self._result_view.setPlainText(json.dumps(result, ensure_ascii=False, indent=2))
@@ -157,12 +167,18 @@ class InformationDialog(QDialog):
 
     def _clear(self):
         self._ctx.information_context = [
-            item for item in self._ctx.information_context if item["symbol"] != self._symbol
+            item for item in self._ctx.information_context if not self._matches_market(item)
         ]
         self._update_count()
 
+    def _matches_market(self, item):
+        market = item.get("market_identity")
+        return item.get("symbol") == self._symbol and (
+            not market or all(market.get(key, "") == self._identity.get(key, "")
+                              for key in ("source", "exchange", "symbol")))
+
     def _update_count(self):
-        count = sum(item["symbol"] == self._symbol for item in self._ctx.information_context)
+        count = sum(self._matches_market(item) for item in self._ctx.information_context)
         self._status.setText(f"本品种已附加 {count} 份资料；分析会记录所用来源、查询时间和内容。")
 
     def done(self, result):
@@ -199,7 +215,19 @@ def render_information(snapshot):
         payload = json.loads(snapshot["content"])
     except ValueError:
         return "".join(html) + "<p>" + text(snapshot["content"]) + "</p>"
-    data = payload.get("data", payload) if isinstance(payload, dict) else payload
+    def unpack(value):
+        if isinstance(value, dict):
+            if isinstance(value.get("results"), list):
+                return [item for result in value["results"] for item in unpack(result.get("data", result))]
+            if "data" in value:
+                return unpack(value["data"])
+            if isinstance(value.get("items"), list) and "columns" not in value:
+                return unpack(value["items"])
+            return [value]
+        if isinstance(value, list):
+            return [item for part in value for item in unpack(part)]
+        return [value]
+    data = unpack(payload)
     if isinstance(data, dict) and isinstance(data.get("items"), list):
         data = data["items"]
     if isinstance(data, list):

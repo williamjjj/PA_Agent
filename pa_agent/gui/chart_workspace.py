@@ -9,14 +9,16 @@ import threading
 import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
-from PyQt6.QtGui import QFontMetricsF
+from PyQt6.QtGui import QColor, QFontMetricsF
 from PyQt6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
+    QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
     QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu,
     QPushButton, QSpinBox, QSplitter, QToolButton, QVBoxLayout, QWidget,
 )
 
 from pa_agent.gui.chart_widget import CandleTimeAxis, ChartWidget
+from pa_agent.gui.theme import palette, semantic_color, theme_manager
+from pa_agent.gui.theme.palette import apply_plot_palette, normalize_grid
 from pa_agent.gui.worker_lifetime import retire_worker
 from pa_agent.indicators.chart import DEFAULT_CHART_PARAMETERS, compute_chart_indicators
 
@@ -81,6 +83,7 @@ class IndicatorPlot(QWidget):
         self.kind = kind
         self._values = {}
         self._frame = None
+        self._grid_settings = dict(primary._grid_settings)
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
@@ -114,12 +117,32 @@ class IndicatorPlot(QWidget):
             pen=pg.mkPen("#657286", style=Qt.PenStyle.DashLine))
         self.plot.addItem(self._cursor, ignoreBounds=True)
         self._cursor.hide()
+        self._reference_lines = []
         if kind in {"RSI", "KDJ"}:
             for level in ((30, 70) if kind == "RSI" else (20, 80)):
-                self.plot.addItem(pg.InfiniteLine(pos=level, angle=0,
-                    pen=pg.mkPen("#465163", style=Qt.PenStyle.DotLine)))
+                line = pg.InfiniteLine(pos=level, angle=0,
+                    pen=pg.mkPen("#465163", style=Qt.PenStyle.DotLine))
+                self.plot.addItem(line)
+                self._reference_lines.append(line)
         self._mouse = pg.SignalProxy(self.plot.scene().sigMouseMoved, rateLimit=30, slot=self._mouse_move)
         primary.getViewBox().sigXRangeChanged.connect(self.fit_visible)
+        theme_manager().changed.connect(self.apply_theme)
+        self.apply_theme()
+
+    def apply_theme(self, _mode=None):
+        colors = palette()
+        apply_plot_palette(self.plot, self._grid_settings)
+        self._positive.setOpts(brush=colors["up"])
+        self._negative.setOpts(brush=colors["down"])
+        self._cursor.setPen(pg.mkPen(colors["grid"], style=Qt.PenStyle.DashLine))
+        for index, line in enumerate(self._lines.values()):
+            line.setPen(pg.mkPen(semantic_color(_COLORS[index % len(_COLORS)]), width=1.2))
+        for line in self._reference_lines:
+            line.setPen(pg.mkPen(semantic_color("#465163"), style=Qt.PenStyle.DotLine))
+
+    def set_grid_settings(self, settings):
+        self._grid_settings = normalize_grid(settings)
+        apply_plot_palette(self.plot, self._grid_settings)
 
     def _mouse_move(self, event):
         if self._frame is None or not self.isVisible():
@@ -144,7 +167,7 @@ class IndicatorPlot(QWidget):
         x = np.arange(len(frame.bars))
         for index, (label, data) in enumerate(self._values.items()):
             if label not in self._lines:
-                self._lines[label] = self.plot.plot(pen=pg.mkPen(_COLORS[index], width=1.2), connect="finite")
+                self._lines[label] = self.plot.plot(pen=pg.mkPen(semantic_color(_COLORS[index]), width=1.2), connect="finite")
             self._lines[label].setData(x, data, connect="finite")
         if self.kind in {"VOL", "MACD"}:
             heights = values["volume"] if self.kind == "VOL" else values["macd_hist"]
@@ -215,6 +238,8 @@ class MarketChartPane(QWidget):
         self._overlays = ["EMA"]
         self._selected_panels = ["VOL", "MACD"]
         self._panels = {}
+        self._grid_settings = normalize_grid()
+        self._inspection_index = None
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
@@ -295,6 +320,14 @@ class MarketChartPane(QWidget):
         self._sequence_action = menu.addAction("显示 K 线序号")
         self._sequence_action.setCheckable(True)
         self._sequence_action.toggled.connect(self._sequence_changed)
+        menu.addAction("网格外观…", self._edit_grid)
+        self._annotation_actions = {}
+        for key, title in (("forecast", "显示预测方向"), ("orders", "显示交易建议与价位")):
+            action = menu.addAction(title)
+            action.setCheckable(True)
+            action.setChecked(True)
+            action.toggled.connect(self._annotation_changed)
+            self._annotation_actions[key] = action
         menu.addSeparator()
         menu.addAction("添加可拖动水平线", lambda: self.chart.add_horizontal_reference())
         menu.addAction("添加可拖动趋势线", lambda: self.chart.add_trend_reference())
@@ -323,6 +356,79 @@ class MarketChartPane(QWidget):
         self.chart.cursor_changed.connect(self._cursor)
         self.chart.getViewBox().sigResized.connect(self._sync_price_axes)
         self._sync_panels()
+        theme_manager().changed.connect(self.apply_theme)
+
+    def apply_theme(self, _mode=None):
+        self._render_indicators()
+        if self._frame is not None:
+            self._read_bar(self._inspection_index if self._inspection_index is not None else len(self._frame.bars) - 1)
+
+    def _annotation_changed(self, _enabled):
+        self.chart.set_annotation_settings({key: action.isChecked() for key, action in self._annotation_actions.items()})
+        self.preferences_changed.emit()
+
+    def set_grid_settings(self, settings):
+        self._grid_settings = normalize_grid(settings)
+        self.chart.set_grid_settings(self._grid_settings)
+        for panel in self._panels.values():
+            panel.set_grid_settings(self._grid_settings)
+
+    def _edit_grid(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("此图网格外观")
+        form = QFormLayout(dialog)
+        horizontal = QCheckBox("显示水平价格线")
+        vertical = QCheckBox("显示垂直时间线")
+        horizontal.setChecked(self._grid_settings["horizontal"])
+        vertical.setChecked(self._grid_settings["vertical"])
+        opacity = QSpinBox()
+        opacity.setRange(0, 100)
+        opacity.setSuffix(" %")
+        opacity.setValue(round(self._grid_settings["opacity"] * 100))
+        color = QPushButton(self._grid_settings["color"] or "跟随主题")
+        selected_color = [self._grid_settings["color"]]
+        original = dict(self._grid_settings)
+        form.addRow(horizontal)
+        form.addRow(vertical)
+        form.addRow("不透明度", opacity)
+        form.addRow("颜色", color)
+        reset = QPushButton("恢复主题默认")
+        form.addRow(reset)
+
+        def preview():
+            self.set_grid_settings({"horizontal": horizontal.isChecked(), "vertical": vertical.isChecked(),
+                                    "opacity": opacity.value() / 100, "color": selected_color[0]})
+
+        def choose_color():
+            chosen = QColorDialog.getColor(QColor(selected_color[0] or palette()["grid"]), dialog, "网格颜色")
+            if chosen.isValid():
+                selected_color[0] = chosen.name()
+                color.setText(chosen.name())
+                preview()
+
+        def defaults():
+            selected_color[0] = ""
+            color.setText("跟随主题")
+            horizontal.setChecked(True)
+            vertical.setChecked(True)
+            opacity.setValue(22)
+            preview()
+
+        horizontal.toggled.connect(preview)
+        vertical.toggled.connect(preview)
+        opacity.valueChanged.connect(preview)
+        color.clicked.connect(choose_color)
+        reset.clicked.connect(defaults)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("保存")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.preferences_changed.emit()
+        else:
+            self.set_grid_settings(original)
 
     def _sync_price_axes(self):
         width = self.chart.getPlotItem().getAxis("left").width()
@@ -416,6 +522,7 @@ class MarketChartPane(QWidget):
         if self._frame is None or not self._frame.bars:
             return
         index = max(0, min(len(self._frame.bars)-1, index))
+        self._inspection_index = index
         bar = self._frame.bars[len(self._frame.bars)-1-index]
         stamp = bar.ts_open / 1000 if bar.ts_open >= 100_000_000_000 else bar.ts_open
         when = datetime.fromtimestamp(stamp).strftime("%m/%d %H:%M")
@@ -429,7 +536,7 @@ class MarketChartPane(QWidget):
                           if name in self.chart._indicator_values]
         if not self._compact and indicator_text:
             self._readout.setText(full_readout + "<br>" + " &nbsp; ".join(
-                f'<span style="color:{_COLORS[i % len(_COLORS)]}">{text}</span>'
+                f'<span style="color:{semantic_color(_COLORS[i % len(_COLORS)])}">{text}</span>'
                 for i, text in enumerate(indicator_text[:6])) +
                 (f" &nbsp; +{len(indicator_text)-6}（悬停查看）" if len(indicator_text) > 6 else ""))
         self._readout.setToolTip("\n".join([f"{self._frame.symbol} · {self._frame.timeframe} · 北京时间", full_readout, *indicator_text,
@@ -483,7 +590,9 @@ class MarketChartPane(QWidget):
 
     def preferences(self):
         return {"overlays": list(self._overlays), "panels": list(self._selected_panels),
-                "parameters": dict(self._parameters), "sequence_labels": self._sequence_action.isChecked()}
+                "parameters": dict(self._parameters), "sequence_labels": self._sequence_action.isChecked(),
+                "grid": dict(self._grid_settings),
+                "annotations": {key: action.isChecked() for key, action in self._annotation_actions.items()}}
 
     def restore_preferences(self, value):
         self._overlays = [item for item in value.get("overlays", self._overlays) if item in self._overlay_actions]
@@ -508,6 +617,13 @@ class MarketChartPane(QWidget):
         self._sequence_action.setChecked(bool(value.get("sequence_labels", False)))
         self._sequence_action.blockSignals(False)
         self.chart.set_sequence_labels_visible(self._sequence_action.isChecked())
+        self.set_grid_settings(value.get("grid", self._grid_settings))
+        annotations = value.get("annotations", {})
+        for key, action in self._annotation_actions.items():
+            action.blockSignals(True)
+            action.setChecked(bool(annotations.get(key, action.isChecked())))
+            action.blockSignals(False)
+        self.chart.set_annotation_settings({key: action.isChecked() for key, action in self._annotation_actions.items()})
         self._sync_panels()
         if self._frame is not None:
             self._apply_frame(self._frame)
@@ -691,6 +807,13 @@ class ChartWorkspace(QWidget):
         root.addLayout(self._grid, 1)
         self.primary_pane.preferences_changed.connect(self._emit_preferences)
         self.primary_pane.cursor_timestamp.connect(self._link_cursor)
+
+    def apply_theme(self, mode=None):
+        for pane in self.panes:
+            pane.chart.apply_theme(mode)
+            for panel in pane._panels.values():
+                panel.apply_theme(mode)
+            pane.apply_theme(mode)
 
     def _ensure_comparisons(self):
         if len(self.panes) > 1:

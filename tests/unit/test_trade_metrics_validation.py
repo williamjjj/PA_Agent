@@ -154,11 +154,52 @@ def test_high_rr_allowed_when_trader_equation_passes() -> None:
         "stop_loss_price": 95.0,
         "estimated_win_rate": 55,
     }
+    original = dict(decision)
     errors = validate_order_trade_metrics(decision, decision_stance="aggressive")
     assert not errors
+    assert decision == original
     rr = compute_risk_reward(100.0, 110.0, 95.0, "做多")
     assert rr is not None
     assert rr["ratio"] == 2.0
+
+
+def test_observed_high_rr_plan_preserves_structural_prices_and_trace():
+    from pa_agent.ai.stage2_normalizer import normalize_stage2
+
+    obj = _stage2_trade_obj(order_type="限价单", order_direction="做空", entry_price=647.2,
+                            stop_loss_price=647.731, take_profit_price=644.05,
+                            take_profit_price_2=642.17, estimated_win_rate=53,
+                            entry_basis_bar=None, entry_basis_extreme=None, entry_rule=None,
+                            reasoning="反弹到647.20做空，结构止损647.731，风险0.531，第一目标644.05。")
+    obj["diagnosis_summary"].update(cycle_position="trending_tr", direction="bearish")
+    obj["bar_analysis"]["always_in"] = "short"
+    obj["decision_trace"] = [
+        {"node_id": "10.1", "question": "止损明确？", "answer": "是", "reason": "K4高点647.73外1跳647.731", "bar_range": "K7-K1"},
+        {"node_id": "10.2", "question": "止损过大？", "answer": "否", "reason": "风险0.531，低于区间5.56的10%", "bar_range": "K7-K1"},
+        {"node_id": "10.3", "question": "方程通过？", "answer": "是", "reason": "风险0.531、回报3.15、RR5.93、胜率53%", "bar_range": "K7-K1"},
+    ]
+    out = normalize_stage2(obj, decision_stance="aggressive")
+    assert out["decision"]["order_type"] == "限价单"
+    assert out["decision"]["stop_loss_price"] == 647.731
+    assert out["model_proposal"]["stop_loss_price"] == 647.731
+    assert out["decision"]["reasoning"] == obj["decision"]["reasoning"]
+    assert not validate_order_trade_metrics(out["decision"], apply_rr_cap_adjustment=True)
+    assert out["decision"]["stop_loss_price"] == 647.731
+    again = normalize_stage2(out, decision_stance="aggressive")
+    assert again["model_proposal"] == out["model_proposal"]
+
+
+def test_explicit_overlarge_structural_stop_is_rejected_without_repricing():
+    from pa_agent.ai.stage2_normalizer import normalize_stage2
+
+    obj = _stage2_trade_obj(stop_loss_price=95.0, take_profit_price=112.0, take_profit_price_2=115.0)
+    obj["decision_trace"].insert(0, {"node_id": "10.2", "question": "止损是否过大？",
+                                    "answer": "是", "reason": "超过区间宽度10%", "bar_range": "K10-K1"})
+    out = normalize_stage2(obj)
+    assert out["decision"]["order_type"] == "不下单"
+    assert out["decision"]["stop_loss_price"] is None
+    assert out["model_proposal"]["stop_loss_price"] == 95.0
+    assert out["terminal"]["outcome"] == "reject" and out["terminal"]["node_id"] == "10.2"
 
 
 def test_stage2_validator_coerces_bad_rr_to_no_order() -> None:

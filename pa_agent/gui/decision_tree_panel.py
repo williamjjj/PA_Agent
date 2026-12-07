@@ -29,6 +29,7 @@ from pa_agent.ai.decision_tree import (
     strip_question_bar_basis_suffix,
 )
 from pa_agent.gui.theme import tokens as T
+from pa_agent.gui.theme import palette, semantic_color, theme_manager
 
 _OUTCOME_ZH = {
     "wait": "等待",
@@ -52,15 +53,16 @@ def _answer_color(answer: str) -> str:
     return _ANSWER_COLOR.get(answer, T.TEXT_SECONDARY)
 
 
-def _apply_dark_data_palette(widget: QTableWidget | QTreeWidget) -> None:
-    """Force dark backgrounds — avoids white alternate/selection rows on Windows."""
+def _apply_data_palette(widget: QTableWidget | QTreeWidget) -> None:
+    """Apply explicit item-view colors alongside the application stylesheet."""
     pal = widget.palette()
-    pal.setColor(QPalette.ColorRole.Base, QColor(T.BG_BASE))
-    pal.setColor(QPalette.ColorRole.AlternateBase, QColor(T.BG_PANEL))
-    pal.setColor(QPalette.ColorRole.Text, QColor(T.TEXT_PRIMARY))
-    pal.setColor(QPalette.ColorRole.Window, QColor(T.BG_BASE))
-    pal.setColor(QPalette.ColorRole.Highlight, QColor("#264f78"))
-    pal.setColor(QPalette.ColorRole.HighlightedText, QColor(T.TEXT_PRIMARY))
+    colors = palette()
+    pal.setColor(QPalette.ColorRole.Base, QColor(colors["canvas"]))
+    pal.setColor(QPalette.ColorRole.AlternateBase, QColor(colors["panel"]))
+    pal.setColor(QPalette.ColorRole.Text, QColor(colors["text"]))
+    pal.setColor(QPalette.ColorRole.Window, QColor(colors["canvas"]))
+    pal.setColor(QPalette.ColorRole.Highlight, QColor(colors["selected"]))
+    pal.setColor(QPalette.ColorRole.HighlightedText, QColor(colors["text"]))
     widget.setPalette(pal)
 
 
@@ -74,6 +76,29 @@ class DecisionTreePanel(QWidget):
         self._node_answers: dict[str, str] = {}
         self._setup_ui()
         self.clear()
+        theme_manager().changed.connect(self.apply_theme)
+
+    def apply_theme(self, _mode=None) -> None:
+        colors = palette()
+        for widget in (self._path_table, self._tree):
+            _apply_data_palette(widget)
+        for row in range(self._path_table.rowCount()):
+            for column in range(self._path_table.columnCount()):
+                item = self._path_table.item(row, column)
+                if item is not None:
+                    item.setBackground(QColor(colors["panel" if row % 2 else "canvas"]))
+                    source = _answer_color(item.text().split("（", 1)[0]) if column == 3 else T.TEXT_PRIMARY
+                    item.setForeground(QColor(semantic_color(source)))
+        for index in range(self._tree.topLevelItemCount()):
+            section = self._tree.topLevelItem(index)
+            for child_index in range(section.childCount()):
+                node = section.child(child_index)
+                visited = str(node.data(0, Qt.ItemDataRole.UserRole)) in self._visited_ids
+                for column in range(4):
+                    source = T.ACCENT_PRIMARY if visited else T.TEXT_MUTED
+                    if visited and column == 2 and node.text(2):
+                        source = _answer_color(node.text(2).split("（", 1)[0])
+                    node.setForeground(column, QColor(semantic_color(source)))
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -115,7 +140,7 @@ class DecisionTreePanel(QWidget):
 
         self._path_table = QTableWidget(0, 6)
         self._path_table.setObjectName("pathReplayTable")
-        _apply_dark_data_palette(self._path_table)
+        _apply_data_palette(self._path_table)
         self._path_table.setHorizontalHeaderLabels(
             ["步", "阶段", "节点", "回答", "K线依据", "理由"]
         )
@@ -151,7 +176,7 @@ class DecisionTreePanel(QWidget):
         tree_layout.addWidget(tree_title)
         self._tree = QTreeWidget()
         self._tree.setObjectName("decisionTreeView")
-        _apply_dark_data_palette(self._tree)
+        _apply_data_palette(self._tree)
         self._tree.setHeaderLabels(["节点", "问题", "回答", "K线依据"])
         self._tree.setColumnWidth(0, 72)
         self._tree.setColumnWidth(2, 72)
@@ -222,17 +247,17 @@ class DecisionTreePanel(QWidget):
                 node_item.setData(0, Qt.ItemDataRole.UserRole, nid)
                 if visited:
                     for col in range(4):
-                        node_item.setForeground(col, QColor(T.ACCENT_PRIMARY))
+                        node_item.setForeground(col, QColor(semantic_color(T.ACCENT_PRIMARY)))
                         f = node_item.font(col)
                         f.setBold(True)
                         node_item.setFont(col, f)
                     if answer_col:
                         node_item.setForeground(
-                            2, QColor(_answer_color(answer_col.split("（")[0]))
+                            2, QColor(semantic_color(_answer_color(answer_col.split("（")[0])))
                         )
                 else:
                     for col in range(4):
-                        node_item.setForeground(col, QColor(T.TEXT_MUTED))
+                        node_item.setForeground(col, QColor(semantic_color(T.TEXT_MUTED)))
                 sec_item.addChild(node_item)
 
             self._tree.addTopLevelItem(sec_item)
@@ -249,12 +274,12 @@ class DecisionTreePanel(QWidget):
     ) -> QTableWidgetItem:
         it = QTableWidgetItem(text)
         it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        bg = QColor(T.BG_PANEL if alt_row else T.BG_BASE)
+        bg = QColor(palette()["panel" if alt_row else "canvas"])
         it.setBackground(bg)
         if color:
-            it.setForeground(QColor(color))
+            it.setForeground(QColor(semantic_color(color)))
         else:
-            it.setForeground(QColor(T.TEXT_PRIMARY))
+            it.setForeground(QColor(palette()["text"]))
         if tip:
             it.setToolTip(tip)
         return it

@@ -1,13 +1,12 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T00:49:57.350239+00:00",
+  "generatedAt": "2026-12-07T20:38:31.939001+00:00",
   "title": "Design System: PA Agent Desktop",
   "extensions": {
     "colorMeta": {
       "canvas": {
         "role": "neutral",
         "displayName": "炭黑画布",
-        "canonical": "#101318",
         "tonalRamp": [
           "oklch(15% 0.0028 260.65)",
           "oklch(27% 0.0062 260.65)",
@@ -22,7 +21,6 @@
       "panel": {
         "role": "neutral",
         "displayName": "石墨面板",
-        "canonical": "#181d26",
         "tonalRamp": [
           "oklch(15% 0.0048 262.11)",
           "oklch(27% 0.0105 262.11)",
@@ -37,7 +35,6 @@
       "raised": {
         "role": "neutral",
         "displayName": "抬高工具面",
-        "canonical": "#202733",
         "tonalRamp": [
           "oklch(15% 0.0061 261.11)",
           "oklch(27% 0.0135 261.11)",
@@ -52,7 +49,6 @@
       "surface-3": {
         "role": "neutral",
         "displayName": "悬停工具面",
-        "canonical": "#2a3443",
         "tonalRamp": [
           "oklch(15% 0.0075 258.34)",
           "oklch(27% 0.0166 258.34)",
@@ -67,7 +63,6 @@
       "border": {
         "role": "neutral",
         "displayName": "分隔线",
-        "canonical": "#303a49",
         "tonalRamp": [
           "oklch(15% 0.0074 258.35)",
           "oklch(27% 0.0163 258.35)",
@@ -82,7 +77,6 @@
       "text": {
         "role": "neutral",
         "displayName": "正文",
-        "canonical": "#e6edf5",
         "tonalRamp": [
           "oklch(15% 0.0033 251.56)",
           "oklch(27% 0.0072 251.56)",
@@ -97,7 +91,6 @@
       "muted": {
         "role": "neutral",
         "displayName": "辅助文字",
-        "canonical": "#9caabd",
         "tonalRamp": [
           "oklch(15% 0.0079 256.04)",
           "oklch(27% 0.0175 256.04)",
@@ -112,7 +105,6 @@
       "text-disabled": {
         "role": "neutral",
         "displayName": "禁用文字",
-        "canonical": "#7f8b9d",
         "tonalRamp": [
           "oklch(15% 0.0076 258.37)",
           "oklch(27% 0.0168 258.37)",
@@ -127,7 +119,6 @@
       "accent": {
         "role": "primary",
         "displayName": "琥珀操作色",
-        "canonical": "#f4b45f",
         "tonalRamp": [
           "oklch(15% 0.0315 72.16)",
           "oklch(27% 0.0694 72.16)",
@@ -142,7 +133,6 @@
       "on-accent": {
         "role": "primary",
         "displayName": "琥珀面深色字",
-        "canonical": "#080b10",
         "tonalRamp": [
           "oklch(15% 0.0030 259.70)",
           "oklch(27% 0.0066 259.70)",
@@ -157,7 +147,6 @@
       "accent-hover": {
         "role": "primary",
         "displayName": "琥珀悬停",
-        "canonical": "#ffcb89",
         "tonalRamp": [
           "oklch(15% 0.0255 72.48)",
           "oklch(27% 0.0560 72.48)",
@@ -172,7 +161,6 @@
       "accent-pressed": {
         "role": "primary",
         "displayName": "琥珀按下",
-        "canonical": "#daa052",
         "tonalRamp": [
           "oklch(15% 0.0293 72.37)",
           "oklch(27% 0.0645 72.37)",
@@ -187,7 +175,6 @@
       "up": {
         "role": "secondary",
         "displayName": "上涨与完成",
-        "canonical": "#26c49a",
         "tonalRamp": [
           "oklch(15% 0.0347 169.31)",
           "oklch(27% 0.0762 169.31)",
@@ -202,7 +189,6 @@
       "down": {
         "role": "secondary",
         "displayName": "下跌与失败",
-        "canonical": "#ef6172",
         "tonalRamp": [
           "oklch(15% 0.0438 15.89)",
           "oklch(27% 0.0963 15.89)",
@@ -217,7 +203,6 @@
       "blue": {
         "role": "secondary",
         "displayName": "信息蓝",
-        "canonical": "#79b7f4",
         "tonalRamp": [
           "oklch(15% 0.0273 249.05)",
           "oklch(27% 0.0600 249.05)",
@@ -231,8 +216,35 @@
       },
       "chart-grid": {
         "role": "neutral",
-        "displayName": "图表网格",
-        "canonical": "#252e3a",
+        "displayName": "绘图区坐标网格",
+        "tonalRamp": [
+          "oklch(15% 0.0087 258.93)",
+          "oklch(27% 0.0192 258.93)",
+          "oklch(39% 0.0297 258.93)",
+          "oklch(51% 0.0350 258.93)",
+          "oklch(63% 0.0350 258.93)",
+          "oklch(75% 0.0262 258.93)",
+          "oklch(87% 0.0157 258.93)",
+          "oklch(95% 0.0087 258.93)"
+        ]
+      },
+      "chart-axis": {
+        "role": "neutral",
+        "displayName": "绘图区坐标轴",
+        "tonalRamp": [
+          "oklch(15% 0.0062 258.35)",
+          "oklch(27% 0.0136 258.35)",
+          "oklch(39% 0.0210 258.35)",
+          "oklch(51% 0.0247 258.35)",
+          "oklch(63% 0.0247 258.35)",
+          "oklch(75% 0.0186 258.35)",
+          "oklch(87% 0.0111 258.35)",
+          "oklch(95% 0.0062 258.35)"
+        ]
+      },
+      "table-grid": {
+        "role": "neutral",
+        "displayName": "原生表格线",
         "tonalRamp": [
           "oklch(15% 0.0063 255.72)",
           "oklch(27% 0.0139 255.72)",
@@ -247,7 +259,6 @@
       "selected-bg": {
         "role": "primary",
         "displayName": "琥珀选择底色",
-        "canonical": "#3c3022",
         "tonalRamp": [
           "oklch(15% 0.0073 70.79)",
           "oklch(27% 0.0160 70.79)",
@@ -262,7 +273,6 @@
       "selected-border": {
         "role": "primary",
         "displayName": "琥珀选择边框",
-        "canonical": "#756044",
         "tonalRamp": [
           "oklch(15% 0.0124 74.28)",
           "oklch(27% 0.0272 74.28)",
@@ -277,7 +287,6 @@
       "green-bg": {
         "role": "secondary",
         "displayName": "绿色状态底色",
-        "canonical": "#14372f",
         "tonalRamp": [
           "oklch(15% 0.0108 176.07)",
           "oklch(27% 0.0238 176.07)",
@@ -292,7 +301,6 @@
       "green-border": {
         "role": "secondary",
         "displayName": "绿色状态边框",
-        "canonical": "#2d6658",
         "tonalRamp": [
           "oklch(15% 0.0161 175.01)",
           "oklch(27% 0.0355 175.01)",
@@ -307,7 +315,6 @@
       "red-bg": {
         "role": "secondary",
         "displayName": "红色状态底色",
-        "canonical": "#38232d",
         "tonalRamp": [
           "oklch(15% 0.0090 349.53)",
           "oklch(27% 0.0197 349.53)",
@@ -322,7 +329,6 @@
       "red-border": {
         "role": "secondary",
         "displayName": "红色状态边框",
-        "canonical": "#77404e",
         "tonalRamp": [
           "oklch(15% 0.0195 4.44)",
           "oklch(27% 0.0429 4.44)",
@@ -337,7 +343,6 @@
       "blue-bg": {
         "role": "secondary",
         "displayName": "蓝色状态底色",
-        "canonical": "#1f3047",
         "tonalRamp": [
           "oklch(15% 0.0119 256.21)",
           "oklch(27% 0.0262 256.21)",
@@ -352,7 +357,6 @@
       "blue-border": {
         "role": "secondary",
         "displayName": "蓝色状态边框",
-        "canonical": "#3e5c80",
         "tonalRamp": [
           "oklch(15% 0.0172 253.62)",
           "oklch(27% 0.0379 253.62)",
@@ -362,6 +366,370 @@
           "oklch(75% 0.0516 253.62)",
           "oklch(87% 0.0310 253.62)",
           "oklch(95% 0.0172 253.62)"
+        ]
+      },
+      "light-canvas": {
+        "role": "neutral",
+        "displayName": "白色画布",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.00)",
+          "oklch(27% 0.0000 0.00)",
+          "oklch(39% 0.0000 0.00)",
+          "oklch(51% 0.0000 0.00)",
+          "oklch(63% 0.0000 0.00)",
+          "oklch(75% 0.0000 0.00)",
+          "oklch(87% 0.0000 0.00)",
+          "oklch(95% 0.0000 0.00)"
+        ]
+      },
+      "light-panel": {
+        "role": "neutral",
+        "displayName": "冷灰面板",
+        "tonalRamp": [
+          "oklch(15% 0.0009 247.86)",
+          "oklch(27% 0.0019 247.86)",
+          "oklch(39% 0.0029 247.86)",
+          "oklch(51% 0.0034 247.86)",
+          "oklch(63% 0.0034 247.86)",
+          "oklch(75% 0.0026 247.86)",
+          "oklch(87% 0.0015 247.86)",
+          "oklch(95% 0.0009 247.86)"
+        ]
+      },
+      "light-raised": {
+        "role": "neutral",
+        "displayName": "浅色工具面",
+        "tonalRamp": [
+          "oklch(15% 0.0020 253.85)",
+          "oklch(27% 0.0044 253.85)",
+          "oklch(39% 0.0068 253.85)",
+          "oklch(51% 0.0080 253.85)",
+          "oklch(63% 0.0080 253.85)",
+          "oklch(75% 0.0060 253.85)",
+          "oklch(87% 0.0036 253.85)",
+          "oklch(95% 0.0020 253.85)"
+        ]
+      },
+      "light-surface-3": {
+        "role": "neutral",
+        "displayName": "浅色悬停面",
+        "tonalRamp": [
+          "oklch(15% 0.0029 252.09)",
+          "oklch(27% 0.0063 252.09)",
+          "oklch(39% 0.0098 252.09)",
+          "oklch(51% 0.0115 252.09)",
+          "oklch(63% 0.0115 252.09)",
+          "oklch(75% 0.0086 252.09)",
+          "oklch(87% 0.0052 252.09)",
+          "oklch(95% 0.0029 252.09)"
+        ]
+      },
+      "light-border": {
+        "role": "neutral",
+        "displayName": "浅色分隔线",
+        "tonalRamp": [
+          "oklch(15% 0.0045 253.36)",
+          "oklch(27% 0.0100 253.36)",
+          "oklch(39% 0.0155 253.36)",
+          "oklch(51% 0.0182 253.36)",
+          "oklch(63% 0.0182 253.36)",
+          "oklch(75% 0.0136 253.36)",
+          "oklch(87% 0.0082 253.36)",
+          "oklch(95% 0.0045 253.36)"
+        ]
+      },
+      "light-text": {
+        "role": "neutral",
+        "displayName": "浅色正文",
+        "tonalRamp": [
+          "oklch(15% 0.0059 256.42)",
+          "oklch(27% 0.0129 256.42)",
+          "oklch(39% 0.0199 256.42)",
+          "oklch(51% 0.0235 256.42)",
+          "oklch(63% 0.0235 256.42)",
+          "oklch(75% 0.0176 256.42)",
+          "oklch(87% 0.0106 256.42)",
+          "oklch(95% 0.0059 256.42)"
+        ]
+      },
+      "light-muted": {
+        "role": "neutral",
+        "displayName": "浅色辅助文字",
+        "tonalRamp": [
+          "oklch(15% 0.0098 255.34)",
+          "oklch(27% 0.0215 255.34)",
+          "oklch(39% 0.0333 255.34)",
+          "oklch(51% 0.0391 255.34)",
+          "oklch(63% 0.0391 255.34)",
+          "oklch(75% 0.0293 255.34)",
+          "oklch(87% 0.0176 255.34)",
+          "oklch(95% 0.0098 255.34)"
+        ]
+      },
+      "light-text-disabled": {
+        "role": "neutral",
+        "displayName": "浅色禁用文字",
+        "tonalRamp": [
+          "oklch(15% 0.0081 254.78)",
+          "oklch(27% 0.0179 254.78)",
+          "oklch(39% 0.0276 254.78)",
+          "oklch(51% 0.0325 254.78)",
+          "oklch(63% 0.0325 254.78)",
+          "oklch(75% 0.0244 254.78)",
+          "oklch(87% 0.0146 254.78)",
+          "oklch(95% 0.0081 254.78)"
+        ]
+      },
+      "light-accent": {
+        "role": "primary",
+        "displayName": "浅色琥珀操作色",
+        "tonalRamp": [
+          "oklch(15% 0.0282 58.97)",
+          "oklch(27% 0.0620 58.97)",
+          "oklch(39% 0.0958 58.97)",
+          "oklch(51% 0.1127 58.97)",
+          "oklch(63% 0.1127 58.97)",
+          "oklch(75% 0.0845 58.97)",
+          "oklch(87% 0.0507 58.97)",
+          "oklch(95% 0.0282 58.97)"
+        ]
+      },
+      "light-on-accent": {
+        "role": "primary",
+        "displayName": "琥珀面白字",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.00)",
+          "oklch(27% 0.0000 0.00)",
+          "oklch(39% 0.0000 0.00)",
+          "oklch(51% 0.0000 0.00)",
+          "oklch(63% 0.0000 0.00)",
+          "oklch(75% 0.0000 0.00)",
+          "oklch(87% 0.0000 0.00)",
+          "oklch(95% 0.0000 0.00)"
+        ]
+      },
+      "light-accent-hover": {
+        "role": "primary",
+        "displayName": "浅色琥珀悬停",
+        "tonalRamp": [
+          "oklch(15% 0.0291 60.68)",
+          "oklch(27% 0.0641 60.68)",
+          "oklch(39% 0.0991 60.68)",
+          "oklch(51% 0.1166 60.68)",
+          "oklch(63% 0.1166 60.68)",
+          "oklch(75% 0.0874 60.68)",
+          "oklch(87% 0.0525 60.68)",
+          "oklch(95% 0.0291 60.68)"
+        ]
+      },
+      "light-accent-pressed": {
+        "role": "primary",
+        "displayName": "浅色琥珀按下",
+        "tonalRamp": [
+          "oklch(15% 0.0251 57.90)",
+          "oklch(27% 0.0552 57.90)",
+          "oklch(39% 0.0854 57.90)",
+          "oklch(51% 0.1005 57.90)",
+          "oklch(63% 0.1005 57.90)",
+          "oklch(75% 0.0753 57.90)",
+          "oklch(87% 0.0452 57.90)",
+          "oklch(95% 0.0251 57.90)"
+        ]
+      },
+      "light-up": {
+        "role": "secondary",
+        "displayName": "浅色上涨与完成",
+        "tonalRamp": [
+          "oklch(15% 0.0258 170.07)",
+          "oklch(27% 0.0568 170.07)",
+          "oklch(39% 0.0878 170.07)",
+          "oklch(51% 0.1033 170.07)",
+          "oklch(63% 0.1033 170.07)",
+          "oklch(75% 0.0775 170.07)",
+          "oklch(87% 0.0465 170.07)",
+          "oklch(95% 0.0258 170.07)"
+        ]
+      },
+      "light-down": {
+        "role": "secondary",
+        "displayName": "浅色下跌与失败",
+        "tonalRamp": [
+          "oklch(15% 0.0437 17.22)",
+          "oklch(27% 0.0961 17.22)",
+          "oklch(39% 0.1485 17.22)",
+          "oklch(51% 0.1747 17.22)",
+          "oklch(63% 0.1747 17.22)",
+          "oklch(75% 0.1310 17.22)",
+          "oklch(87% 0.0786 17.22)",
+          "oklch(95% 0.0437 17.22)"
+        ]
+      },
+      "light-blue": {
+        "role": "secondary",
+        "displayName": "浅色信息蓝",
+        "tonalRamp": [
+          "oklch(15% 0.0320 252.69)",
+          "oklch(27% 0.0704 252.69)",
+          "oklch(39% 0.1088 252.69)",
+          "oklch(51% 0.1280 252.69)",
+          "oklch(63% 0.1280 252.69)",
+          "oklch(75% 0.0960 252.69)",
+          "oklch(87% 0.0576 252.69)",
+          "oklch(95% 0.0320 252.69)"
+        ]
+      },
+      "light-chart-grid": {
+        "role": "neutral",
+        "displayName": "浅色绘图区坐标网格",
+        "tonalRamp": [
+          "oklch(15% 0.0098 255.34)",
+          "oklch(27% 0.0215 255.34)",
+          "oklch(39% 0.0333 255.34)",
+          "oklch(51% 0.0391 255.34)",
+          "oklch(63% 0.0391 255.34)",
+          "oklch(75% 0.0293 255.34)",
+          "oklch(87% 0.0176 255.34)",
+          "oklch(95% 0.0098 255.34)"
+        ]
+      },
+      "light-chart-axis": {
+        "role": "neutral",
+        "displayName": "浅色绘图区坐标轴",
+        "tonalRamp": [
+          "oklch(15% 0.0045 253.36)",
+          "oklch(27% 0.0100 253.36)",
+          "oklch(39% 0.0155 253.36)",
+          "oklch(51% 0.0182 253.36)",
+          "oklch(63% 0.0182 253.36)",
+          "oklch(75% 0.0136 253.36)",
+          "oklch(87% 0.0082 253.36)",
+          "oklch(95% 0.0045 253.36)"
+        ]
+      },
+      "light-table-grid": {
+        "role": "neutral",
+        "displayName": "浅色原生表格线",
+        "tonalRamp": [
+          "oklch(15% 0.0045 253.36)",
+          "oklch(27% 0.0100 253.36)",
+          "oklch(39% 0.0155 253.36)",
+          "oklch(51% 0.0182 253.36)",
+          "oklch(63% 0.0182 253.36)",
+          "oklch(75% 0.0136 253.36)",
+          "oklch(87% 0.0082 253.36)",
+          "oklch(95% 0.0045 253.36)"
+        ]
+      },
+      "light-selected-bg": {
+        "role": "primary",
+        "displayName": "浅色琥珀选择底色",
+        "tonalRamp": [
+          "oklch(15% 0.0077 75.22)",
+          "oklch(27% 0.0170 75.22)",
+          "oklch(39% 0.0263 75.22)",
+          "oklch(51% 0.0310 75.22)",
+          "oklch(63% 0.0310 75.22)",
+          "oklch(75% 0.0232 75.22)",
+          "oklch(87% 0.0139 75.22)",
+          "oklch(95% 0.0077 75.22)"
+        ]
+      },
+      "light-selected-border": {
+        "role": "primary",
+        "displayName": "浅色琥珀选择边框",
+        "tonalRamp": [
+          "oklch(15% 0.0293 68.26)",
+          "oklch(27% 0.0645 68.26)",
+          "oklch(39% 0.0997 68.26)",
+          "oklch(51% 0.1173 68.26)",
+          "oklch(63% 0.1173 68.26)",
+          "oklch(75% 0.0880 68.26)",
+          "oklch(87% 0.0528 68.26)",
+          "oklch(95% 0.0293 68.26)"
+        ]
+      },
+      "light-green-bg": {
+        "role": "secondary",
+        "displayName": "浅色绿色状态底色",
+        "tonalRamp": [
+          "oklch(15% 0.0050 169.34)",
+          "oklch(27% 0.0111 169.34)",
+          "oklch(39% 0.0171 169.34)",
+          "oklch(51% 0.0202 169.34)",
+          "oklch(63% 0.0202 169.34)",
+          "oklch(75% 0.0151 169.34)",
+          "oklch(87% 0.0091 169.34)",
+          "oklch(95% 0.0050 169.34)"
+        ]
+      },
+      "light-green-border": {
+        "role": "secondary",
+        "displayName": "浅色绿色状态边框",
+        "tonalRamp": [
+          "oklch(15% 0.0179 169.45)",
+          "oklch(27% 0.0393 169.45)",
+          "oklch(39% 0.0608 169.45)",
+          "oklch(51% 0.0715 169.45)",
+          "oklch(63% 0.0715 169.45)",
+          "oklch(75% 0.0536 169.45)",
+          "oklch(87% 0.0322 169.45)",
+          "oklch(95% 0.0179 169.45)"
+        ]
+      },
+      "light-red-bg": {
+        "role": "secondary",
+        "displayName": "浅色红色状态底色",
+        "tonalRamp": [
+          "oklch(15% 0.0056 3.82)",
+          "oklch(27% 0.0123 3.82)",
+          "oklch(39% 0.0190 3.82)",
+          "oklch(51% 0.0224 3.82)",
+          "oklch(63% 0.0224 3.82)",
+          "oklch(75% 0.0168 3.82)",
+          "oklch(87% 0.0101 3.82)",
+          "oklch(95% 0.0056 3.82)"
+        ]
+      },
+      "light-red-border": {
+        "role": "secondary",
+        "displayName": "浅色红色状态边框",
+        "tonalRamp": [
+          "oklch(15% 0.0196 7.86)",
+          "oklch(27% 0.0432 7.86)",
+          "oklch(39% 0.0667 7.86)",
+          "oklch(51% 0.0785 7.86)",
+          "oklch(63% 0.0785 7.86)",
+          "oklch(75% 0.0588 7.86)",
+          "oklch(87% 0.0353 7.86)",
+          "oklch(95% 0.0196 7.86)"
+        ]
+      },
+      "light-blue-bg": {
+        "role": "secondary",
+        "displayName": "浅色蓝色状态底色",
+        "tonalRamp": [
+          "oklch(15% 0.0044 253.34)",
+          "oklch(27% 0.0097 253.34)",
+          "oklch(39% 0.0150 253.34)",
+          "oklch(51% 0.0177 253.34)",
+          "oklch(63% 0.0177 253.34)",
+          "oklch(75% 0.0133 253.34)",
+          "oklch(87% 0.0080 253.34)",
+          "oklch(95% 0.0044 253.34)"
+        ]
+      },
+      "light-blue-border": {
+        "role": "secondary",
+        "displayName": "浅色蓝色状态边框",
+        "tonalRamp": [
+          "oklch(15% 0.0167 249.44)",
+          "oklch(27% 0.0367 249.44)",
+          "oklch(39% 0.0567 249.44)",
+          "oklch(51% 0.0667 249.44)",
+          "oklch(63% 0.0667 249.44)",
+          "oklch(75% 0.0500 249.44)",
+          "oklch(87% 0.0300 249.44)",
+          "oklch(95% 0.0167 249.44)"
         ]
       }
     },
@@ -389,6 +757,18 @@
       "code": {
         "displayName": "code",
         "purpose": "仅原始数据和调试代码使用等宽字体。"
+      },
+      "page-title": {
+        "displayName": "页面标题",
+        "purpose": "首页的页面识别标题。"
+      },
+      "metric": {
+        "displayName": "指标与资讯标题",
+        "purpose": "首页四项指标读数及资讯页标题。"
+      },
+      "section-title": {
+        "displayName": "分区标题",
+        "purpose": "首页分区与资讯正文的小标题。"
       }
     },
     "shadows": [],
@@ -401,90 +781,92 @@
       "kind": "button",
       "refersTo": "button",
       "description": "现有 QPushButton 的外观投影；实际产品使用原生 Qt。",
-      "html": "<button class=\"ds-button\">回到最新</button>",
-      "css": ".ds-button{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#202733;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 10px;min-height:22px;}.ds-button:hover{background:#2a3443;border-color:#62748c}.ds-button:focus-visible{outline:none;border-color:#f4b45f}.ds-button:active{background:#101318;border-color:#f4b45f}.ds-button:disabled{background:#181d26;color:#7f8b9d;border-color:#303a49}"
+      "html": "<div class=\"ds-theme-pair\"><div class=\"ds-preview-dark\" aria-label=\"深色主题\"><button class=\"ds-button\">回到最新</button></div><div class=\"ds-preview-light\" aria-label=\"浅色主题\"><button class=\"ds-button\">回到最新</button></div></div>",
+      "css": ".ds-theme-pair{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.ds-preview-dark{background:#101318;padding:12px;max-width:100%}.ds-preview-light{background:#ffffff;padding:12px;max-width:100%}.ds-preview-dark .ds-button{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#202733;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 10px;min-height:22px;}.ds-preview-dark .ds-button:hover{background:#2a3443;border-color:#62748c}.ds-preview-dark .ds-button:focus-visible{outline:none;border-color:#f4b45f}.ds-preview-dark .ds-button:active{background:#101318;border-color:#f4b45f}.ds-preview-dark .ds-button:disabled{background:#181d26;color:#7f8b9d;border-color:#303a49}.ds-preview-light .ds-button{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#e9edf2;color:#202833;border:1px solid #c6cfda;border-radius:4px;padding:5px 10px;min-height:22px;}.ds-preview-light .ds-button:hover{background:#dde3ea;border-color:#718297}.ds-preview-light .ds-button:focus-visible{outline:none;border-color:#965515}.ds-preview-light .ds-button:active{background:#ffffff;border-color:#965515}.ds-preview-light .ds-button:disabled{background:#f4f6f8;color:#6a788a;border-color:#c6cfda}"
     },
     {
       "name": "提交分析",
       "kind": "button",
       "refersTo": "button-primary",
       "description": "投影自 primaryButton，使用已有琥珀主操作状态。",
-      "html": "<button class=\"ds-primary\">提交分析</button>",
-      "css": ".ds-primary{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#202733;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 10px;min-height:22px;background:#f4b45f;border-color:#f4b45f;color:#080b10;font-weight:600}.ds-primary:hover{background:#ffcb89;border-color:#ffcb89}.ds-primary:focus-visible{outline:none;border-color:#f4b45f}.ds-primary:active{background:#daa052}.ds-primary:disabled{background:#303a49;border-color:#303a49;color:#9caabd}"
+      "html": "<div class=\"ds-theme-pair\"><div class=\"ds-preview-dark\" aria-label=\"深色主题\"><button class=\"ds-primary\">提交分析</button></div><div class=\"ds-preview-light\" aria-label=\"浅色主题\"><button class=\"ds-primary\">提交分析</button></div></div>",
+      "css": ".ds-theme-pair{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.ds-preview-dark{background:#101318;padding:12px;max-width:100%}.ds-preview-light{background:#ffffff;padding:12px;max-width:100%}.ds-preview-dark .ds-primary{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#202733;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 10px;min-height:22px;background:#f4b45f;border-color:#f4b45f;color:#080b10;font-weight:600}.ds-preview-dark .ds-primary:hover{background:#ffcb89;border-color:#ffcb89}.ds-preview-dark .ds-primary:focus-visible{outline:none;border-color:#f4b45f}.ds-preview-dark .ds-primary:active{background:#daa052}.ds-preview-dark .ds-primary:disabled{background:#303a49;border-color:#303a49;color:#9caabd}.ds-preview-light .ds-primary{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#e9edf2;color:#202833;border:1px solid #c6cfda;border-radius:4px;padding:5px 10px;min-height:22px;background:#965515;border-color:#965515;color:#ffffff;font-weight:600}.ds-preview-light .ds-primary:hover{background:#a66320;border-color:#a66320}.ds-preview-light .ds-primary:focus-visible{outline:none;border-color:#965515}.ds-preview-light .ds-primary:active{background:#7f4610}.ds-preview-light .ds-primary:disabled{background:#c6cfda;border-color:#c6cfda;color:#526277}"
     },
     {
       "name": "布局选择",
       "kind": "button",
       "refersTo": "button-checked",
-      "description": "显式选择单图或 2×2；设计面板预览不启动取数。",
-      "html": "<div class=\"ds-layout\"><button class=\"ds-layout-button ds-layout-selected\" aria-pressed=\"true\">单图</button><button class=\"ds-layout-button\" aria-pressed=\"false\">多图 · 2×2</button></div>",
-      "css": ".ds-layout{display:flex;gap:6px}.ds-layout-button{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#202733;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 10px;min-height:22px;}.ds-layout-button:hover{background:#2a3443;border-color:#62748c}.ds-layout-button:focus-visible{outline:none;border-color:#f4b45f}.ds-layout-button:active{background:#101318;border-color:#f4b45f}.ds-layout-selected,.ds-layout-selected:hover,.ds-layout-selected:active{background:#3c3022;color:#f4b45f;border-color:#f4b45f}"
+      "description": "图表的显式单图 / 2×2 布局选择。另一个菜单独立选择 1–6 个并发分析周期。",
+      "html": "<div class=\"ds-theme-pair\"><div class=\"ds-preview-dark\" aria-label=\"深色主题\"><div class=\"ds-layout\"><button class=\"ds-layout-button ds-layout-selected\" aria-pressed=\"true\">单图</button><button class=\"ds-layout-button\" aria-pressed=\"false\">多图 · 2×2</button></div></div><div class=\"ds-preview-light\" aria-label=\"浅色主题\"><div class=\"ds-layout\"><button class=\"ds-layout-button ds-layout-selected\" aria-pressed=\"true\">单图</button><button class=\"ds-layout-button\" aria-pressed=\"false\">多图 · 2×2</button></div></div></div>",
+      "css": ".ds-theme-pair{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.ds-preview-dark{background:#101318;padding:12px;max-width:100%}.ds-preview-light{background:#ffffff;padding:12px;max-width:100%}.ds-preview-dark .ds-layout{display:flex;gap:6px}.ds-preview-dark .ds-layout-button{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#202733;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 10px;min-height:22px;}.ds-preview-dark .ds-layout-button:hover{background:#2a3443;border-color:#62748c}.ds-preview-dark .ds-layout-button:focus-visible{outline:none;border-color:#f4b45f}.ds-preview-dark .ds-layout-button:active{background:#101318;border-color:#f4b45f}.ds-preview-dark .ds-layout-selected,.ds-preview-dark .ds-layout-selected:hover,.ds-preview-dark .ds-layout-selected:active{background:#3c3022;color:#f4b45f;border-color:#f4b45f}.ds-preview-light .ds-layout{display:flex;gap:6px}.ds-preview-light .ds-layout-button{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#e9edf2;color:#202833;border:1px solid #c6cfda;border-radius:4px;padding:5px 10px;min-height:22px;}.ds-preview-light .ds-layout-button:hover{background:#dde3ea;border-color:#718297}.ds-preview-light .ds-layout-button:focus-visible{outline:none;border-color:#965515}.ds-preview-light .ds-layout-button:active{background:#ffffff;border-color:#965515}.ds-preview-light .ds-layout-selected,.ds-preview-light .ds-layout-selected:hover,.ds-preview-light .ds-layout-selected:active{background:#fff0dc;color:#965515;border-color:#965515}"
     },
     {
       "name": "品种输入",
       "kind": "input",
       "refersTo": "input",
-      "description": "现有输入框边界与状态的外观预览；占位符不冒充行情。",
-      "html": "<input class=\"ds-input\" aria-label=\"品种\" placeholder=\"输入品种\" />",
-      "css": ".ds-input{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#101318;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 8px;min-height:22px}.ds-input::placeholder{color:#9caabd}.ds-input:hover{border-color:#536278}.ds-input:focus-visible{outline:none;border-color:#f4b45f}.ds-input:disabled{background:#181d26;color:#7f8b9d}"
+      "description": "现有文本输入框的边界与状态预览；原生下拉选择另保留 Fusion 主题箭头，占位符不冒充行情。",
+      "html": "<div class=\"ds-theme-pair\"><div class=\"ds-preview-dark\" aria-label=\"深色主题\"><input class=\"ds-input\" aria-label=\"品种\" placeholder=\"输入品种\" /></div><div class=\"ds-preview-light\" aria-label=\"浅色主题\"><input class=\"ds-input\" aria-label=\"品种\" placeholder=\"输入品种\" /></div></div>",
+      "css": ".ds-theme-pair{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.ds-preview-dark{background:#101318;padding:12px;max-width:100%}.ds-preview-light{background:#ffffff;padding:12px;max-width:100%}.ds-preview-dark .ds-input{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#101318;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 8px;min-height:22px}.ds-preview-dark .ds-input::placeholder{color:#9caabd}.ds-preview-dark .ds-input:hover{border-color:#536278}.ds-preview-dark .ds-input:focus-visible{outline:none;border-color:#f4b45f}.ds-preview-dark .ds-input:disabled{background:#181d26;color:#7f8b9d}.ds-preview-light .ds-input{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#ffffff;color:#202833;border:1px solid #c6cfda;border-radius:4px;padding:5px 8px;min-height:22px}.ds-preview-light .ds-input::placeholder{color:#526277}.ds-preview-light .ds-input:hover{border-color:#8898ac}.ds-preview-light .ds-input:focus-visible{outline:none;border-color:#965515}.ds-preview-light .ds-input:disabled{background:#f4f6f8;color:#6a788a}"
     },
     {
       "name": "当前导航项",
       "kind": "nav",
       "refersTo": "navigation-current",
-      "description": "QPainter 蜡烛图标投影为内联 SVG；产品仍用原生绘制。",
-      "html": "<nav class=\"ds-nav\"><button class=\"ds-current\" aria-current=\"page\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"#9caabd\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 4V13M10 7V17M15 2V11\"/><rect x=\"3.2\" y=\"6\" width=\"3.6\" height=\"5\"/><rect x=\"8.2\" y=\"9\" width=\"3.6\" height=\"6\"/><rect x=\"13.2\" y=\"4\" width=\"3.6\" height=\"5\"/></svg>行情图表</button></nav>",
-      "css": ".ds-nav{background:#181d26;padding:10px;width:112px}.ds-current{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;display:flex;align-items:center;gap:4px;padding:8px 10px;min-height:22px;border:1px solid #756044;border-radius:4px;background:#3c3022;color:#f4b45f;text-align:left}.ds-current:hover{background:#3c3022;color:#f4b45f}.ds-current:focus-visible{outline:none;border-color:#f4b45f}.ds-current:active{border-color:#756044}"
+      "description": "固定六项导航的当前项；原生 QPainter 住宅图标在此转为内联 SVG，产品不使用网页运行时。",
+      "html": "<div class=\"ds-theme-pair\"><div class=\"ds-preview-dark\" aria-label=\"深色主题\"><nav class=\"ds-nav\"><button class=\"ds-current\" aria-current=\"page\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"#9caabd\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 9L10 2L18 9H16V17H12V12H8V17H4V9\"/></svg>主页总览</button></nav></div><div class=\"ds-preview-light\" aria-label=\"浅色主题\"><nav class=\"ds-nav\"><button class=\"ds-current\" aria-current=\"page\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"#526277\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 9L10 2L18 9H16V17H12V12H8V17H4V9\"/></svg>主页总览</button></nav></div></div>",
+      "css": ".ds-theme-pair{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.ds-preview-dark{background:#101318;padding:12px;max-width:100%}.ds-preview-light{background:#ffffff;padding:12px;max-width:100%}.ds-preview-dark .ds-nav{background:#181d26;padding:10px;width:112px}.ds-preview-dark .ds-current{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;display:flex;align-items:center;gap:4px;padding:8px 10px;min-height:22px;border:1px solid #756044;border-radius:4px;background:#3c3022;color:#f4b45f;text-align:left}.ds-preview-dark .ds-current:hover{background:#3c3022;color:#f4b45f}.ds-preview-dark .ds-current:focus-visible{outline:none;border-color:#f4b45f}.ds-preview-dark .ds-current:active{border-color:#756044}.ds-preview-light .ds-nav{background:#f4f6f8;padding:10px;width:112px}.ds-preview-light .ds-current{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;display:flex;align-items:center;gap:4px;padding:8px 10px;min-height:22px;border:1px solid #c98b41;border-radius:4px;background:#fff0dc;color:#965515;text-align:left}.ds-preview-light .ds-current:hover{background:#fff0dc;color:#965515}.ds-preview-light .ds-current:focus-visible{outline:none;border-color:#965515}.ds-preview-light .ds-current:active{border-color:#c98b41}"
     },
     {
       "name": "琥珀状态标签",
       "kind": "chip",
       "refersTo": "pill-amber",
       "description": "原生 QLabel 的语义标签外观；状态同时由文字表达。",
-      "html": "<span class=\"ds-pill\">进行中</span>",
-      "css": ".ds-pill{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;display:inline-block;background:#3c3022;color:#f4b45f;border:1px solid #756044;border-radius:4px;padding:2px 7px}"
+      "html": "<div class=\"ds-theme-pair\"><div class=\"ds-preview-dark\" aria-label=\"深色主题\"><span class=\"ds-pill\">进行中</span></div><div class=\"ds-preview-light\" aria-label=\"浅色主题\"><span class=\"ds-pill\">进行中</span></div></div>",
+      "css": ".ds-theme-pair{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.ds-preview-dark{background:#101318;padding:12px;max-width:100%}.ds-preview-light{background:#ffffff;padding:12px;max-width:100%}.ds-preview-dark .ds-pill{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;display:inline-block;background:#3c3022;color:#f4b45f;border:1px solid #756044;border-radius:4px;padding:2px 7px}.ds-preview-light .ds-pill{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;display:inline-block;background:#fff0dc;color:#965515;border:1px solid #c98b41;border-radius:4px;padding:2px 7px}"
     },
     {
       "name": "分析内容容器",
       "kind": "card",
       "refersTo": "turn-card",
       "description": "既有 aiTurnCard / reasoningFrame 的背景、边界及圆角。",
-      "html": "<div class=\"ds-turn\">等待分析…</div>",
-      "css": ".ds-turn{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#181d26;color:#e6edf5;border:1px solid #303a49;border-radius:4px}"
+      "html": "<div class=\"ds-theme-pair\"><div class=\"ds-preview-dark\" aria-label=\"深色主题\"><div class=\"ds-turn\">等待分析…</div></div><div class=\"ds-preview-light\" aria-label=\"浅色主题\"><div class=\"ds-turn\">等待分析…</div></div></div>",
+      "css": ".ds-theme-pair{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.ds-preview-dark{background:#101318;padding:12px;max-width:100%}.ds-preview-light{background:#ffffff;padding:12px;max-width:100%}.ds-preview-dark .ds-turn{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#181d26;color:#e6edf5;border:1px solid #303a49;border-radius:4px}.ds-preview-light .ds-turn{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#f4f6f8;color:#202833;border:1px solid #c6cfda;border-radius:4px}"
     },
     {
       "name": "AI 标签页",
       "kind": "nav",
       "refersTo": "tab-selected",
       "description": "原生 QTabWidget 外观；产品保留七个完整标签及原生滚动按钮。",
-      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab ds-tab-current\" role=\"tab\" aria-selected=\"true\">实时</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">决策树</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">决策</button></div>",
-      "css": ".ds-tabs{display:flex;background:#181d26}.ds-tab{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#181d26;color:#9caabd;border:none;border-bottom:2px solid transparent;padding:4px 10px;min-height:24px}.ds-tab:hover{background:#202733;color:#e6edf5}.ds-tab-current,.ds-tab-current:hover{background:#202733;color:#f4b45f;border-bottom-color:#f4b45f}.ds-tab:focus-visible{outline:1px solid #f4b45f;outline-offset:-1px}.ds-tab:active{background:#202733}"
+      "html": "<div class=\"ds-theme-pair\"><div class=\"ds-preview-dark\" aria-label=\"深色主题\"><div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab ds-tab-current\" role=\"tab\" aria-selected=\"true\">实时</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">决策树</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">决策</button></div></div><div class=\"ds-preview-light\" aria-label=\"浅色主题\"><div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab ds-tab-current\" role=\"tab\" aria-selected=\"true\">实时</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">决策树</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">决策</button></div></div></div>",
+      "css": ".ds-theme-pair{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.ds-preview-dark{background:#101318;padding:12px;max-width:100%}.ds-preview-light{background:#ffffff;padding:12px;max-width:100%}.ds-preview-dark .ds-tabs{display:flex;background:#181d26}.ds-preview-dark .ds-tab{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#181d26;color:#9caabd;border:none;border-bottom:2px solid transparent;padding:4px 10px;min-height:24px}.ds-preview-dark .ds-tab:hover{background:#202733;color:#e6edf5}.ds-preview-dark .ds-tab-current,.ds-preview-dark .ds-tab-current:hover{background:#202733;color:#f4b45f;border-bottom-color:#f4b45f}.ds-preview-dark .ds-tab:focus-visible{outline:1px solid #f4b45f;outline-offset:-1px}.ds-preview-dark .ds-tab:active{background:#202733}.ds-preview-light .ds-tabs{display:flex;background:#f4f6f8}.ds-preview-light .ds-tab{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#f4f6f8;color:#526277;border:none;border-bottom:2px solid transparent;padding:4px 10px;min-height:24px}.ds-preview-light .ds-tab:hover{background:#e9edf2;color:#202833}.ds-preview-light .ds-tab-current,.ds-preview-light .ds-tab-current:hover{background:#e9edf2;color:#965515;border-bottom-color:#965515}.ds-preview-light .ds-tab:focus-visible{outline:1px solid #965515;outline-offset:-1px}.ds-preview-light .ds-tab:active{background:#e9edf2}"
     },
     {
-      "name": "五阶段流程",
+      "name": "首页结果分区",
       "kind": "custom",
-      "refersTo": "flow-bar",
-      "description": "现有 FlowBar 的空闲状态预览；所有名称和字幕取自原生组件。",
-      "html": "<div class=\"ds-flow\"><div class=\"ds-step\"><div class=\"ds-step-title\"><span class=\"ds-dot\"></span>数据</div><div class=\"ds-caption\">待连接</div></div><div class=\"ds-step\"><div class=\"ds-step-title\"><span class=\"ds-dot\"></span>快照</div><div class=\"ds-caption\">待获取</div></div><div class=\"ds-step\"><div class=\"ds-step-title\"><span class=\"ds-dot\"></span>诊断</div><div class=\"ds-caption\">待诊断</div></div><div class=\"ds-step\"><div class=\"ds-step-title\"><span class=\"ds-dot\"></span>决策</div><div class=\"ds-caption\">待决策</div></div><div class=\"ds-step\"><div class=\"ds-step-title\"><span class=\"ds-dot\"></span>追问</div><div class=\"ds-caption\">待完成</div></div></div>",
-      "css": ".ds-flow{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;display:flex;gap:6px;height:36px;padding:2px 8px;background:#181d26;color:#e6edf5}.ds-step{flex:1;min-width:0}.ds-step-title{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600}.ds-dot{width:7px;height:7px;background:#303a49;border:1px solid #9caabd;border-radius:3px}.ds-caption{font-size:12px;color:#9caabd;white-space:nowrap}"
+      "refersTo": "dashboard-section",
+      "description": "已保存分析的可筛选表格分区；缺失数值保留破折号与状态。预览无市场数据。",
+      "html": "<div class=\"ds-theme-pair\"><div class=\"ds-preview-dark\" aria-label=\"深色主题\"><section class=\"ds-results\"><div class=\"ds-result-header\"><h3 class=\"ds-result-title\">最近分析与实际结果</h3><button class=\"ds-result-action\">刷新结果</button></div><table class=\"ds-result-table\"><thead><tr><th>品种 / 周期</th><th>下根方向</th><th>订单情景</th><th>模拟毛 R</th></tr></thead><tbody><tr><td>—</td><td>待后续行情</td><td>—</td><td>—</td></tr></tbody></table><p class=\"ds-result-caption\">尚无可评分记录</p></section></div><div class=\"ds-preview-light\" aria-label=\"浅色主题\"><section class=\"ds-results\"><div class=\"ds-result-header\"><h3 class=\"ds-result-title\">最近分析与实际结果</h3><button class=\"ds-result-action\">刷新结果</button></div><table class=\"ds-result-table\"><thead><tr><th>品种 / 周期</th><th>下根方向</th><th>订单情景</th><th>模拟毛 R</th></tr></thead><tbody><tr><td>—</td><td>待后续行情</td><td>—</td><td>—</td></tr></tbody></table><p class=\"ds-result-caption\">尚无可评分记录</p></section></div></div>",
+      "css": ".ds-theme-pair{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.ds-preview-dark{background:#101318;padding:12px;max-width:100%}.ds-preview-light{background:#ffffff;padding:12px;max-width:100%}.ds-preview-dark .ds-results{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#181d26;color:#e6edf5;border:1px solid #303a49;border-radius:5px;padding:16px}.ds-preview-dark .ds-result-header{display:flex;align-items:center;justify-content:space-between;gap:12px}.ds-preview-dark .ds-result-title{font-size:17px;font-weight:600;margin:0}.ds-preview-dark .ds-result-action{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#202733;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 10px;min-height:22px}.ds-preview-dark .ds-result-action:hover{background:#2a3443;border-color:#62748c}.ds-preview-dark .ds-result-action:focus-visible{outline:none;border-color:#f4b45f}.ds-preview-dark .ds-result-action:active{background:#101318}.ds-preview-dark .ds-result-table{width:100%;border-collapse:collapse;margin-top:12px}.ds-preview-dark .ds-result-table th{font-weight:600;color:#9caabd;text-align:left;padding:7px;border-bottom:1px solid #303a49}.ds-preview-dark .ds-result-table td{padding:7px;height:34px;border-bottom:1px solid #303a49}.ds-preview-dark .ds-result-table th:last-child,.ds-preview-dark .ds-result-table td:last-child{text-align:right}.ds-preview-dark .ds-result-caption{color:#9caabd;margin:12px 0 0}.ds-preview-light .ds-results{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#f4f6f8;color:#202833;border:1px solid #c6cfda;border-radius:5px;padding:16px}.ds-preview-light .ds-result-header{display:flex;align-items:center;justify-content:space-between;gap:12px}.ds-preview-light .ds-result-title{font-size:17px;font-weight:600;margin:0}.ds-preview-light .ds-result-action{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;background:#e9edf2;color:#202833;border:1px solid #c6cfda;border-radius:4px;padding:5px 10px;min-height:22px}.ds-preview-light .ds-result-action:hover{background:#dde3ea;border-color:#718297}.ds-preview-light .ds-result-action:focus-visible{outline:none;border-color:#965515}.ds-preview-light .ds-result-action:active{background:#ffffff}.ds-preview-light .ds-result-table{width:100%;border-collapse:collapse;margin-top:12px}.ds-preview-light .ds-result-table th{font-weight:600;color:#526277;text-align:left;padding:7px;border-bottom:1px solid #c6cfda}.ds-preview-light .ds-result-table td{padding:7px;height:34px;border-bottom:1px solid #c6cfda}.ds-preview-light .ds-result-table th:last-child,.ds-preview-light .ds-result-table td:last-child{text-align:right}.ds-preview-light .ds-result-caption{color:#526277;margin:12px 0 0}"
     },
     {
-      "name": "五列汇总条",
+      "name": "标的资讯",
       "kind": "custom",
-      "refersTo": "summary-strip",
-      "description": "现有 SummaryStrip 的结构预览；全空时实际应用隐藏整条，预览不提供虚构数据。",
-      "html": "<div class=\"ds-summary\"><div class=\"ds-metric\"><span class=\"ds-metric-label\">当前趋势</span><span class=\"ds-metric-value\">—</span></div><div class=\"ds-metric\"><span class=\"ds-metric-label\">当前市场周期</span><span class=\"ds-metric-value\">—</span></div><div class=\"ds-metric\"><span class=\"ds-metric-label\">下一个市场周期</span><span class=\"ds-metric-value\">—</span></div><div class=\"ds-metric\"><span class=\"ds-metric-label\">支撑区</span><span class=\"ds-metric-value\">—</span></div><div class=\"ds-metric\"><span class=\"ds-metric-label\">阻力区</span><span class=\"ds-metric-value\">—</span></div></div>",
-      "css": ".ds-summary{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;height:48px;padding:2px 0;background:#181d26;border-bottom:1px solid #303a49;color:#e6edf5}.ds-metric{display:flex;flex-direction:column;gap:1px;padding:4px 8px}.ds-metric-label{font-size:12px;color:#9caabd;white-space:nowrap}.ds-metric-value{font-size:13px;font-weight:600}"
+      "refersTo": "input",
+      "description": "当前标的查询、来源有效性与独立正文区域的外观；预览不发起查询。",
+      "html": "<div class=\"ds-theme-pair\"><div class=\"ds-preview-dark\" aria-label=\"深色主题\"><section class=\"ds-news\"><label class=\"ds-news-query\">检索内容<input class=\"ds-news-input\" aria-label=\"当前标的的资讯检索内容\" placeholder=\"输入标的名称或新闻关键词\"/></label><div class=\"ds-news-source\"><span>来源</span><span>获取时间</span><span>状态</span></div><div class=\"ds-news-article\">尚未配置可自动查询的资讯来源。</div><p class=\"ds-news-caption\">来源、交易所、标的与周期保持一致。</p></section></div><div class=\"ds-preview-light\" aria-label=\"浅色主题\"><section class=\"ds-news\"><label class=\"ds-news-query\">检索内容<input class=\"ds-news-input\" aria-label=\"当前标的的资讯检索内容\" placeholder=\"输入标的名称或新闻关键词\"/></label><div class=\"ds-news-source\"><span>来源</span><span>获取时间</span><span>状态</span></div><div class=\"ds-news-article\">尚未配置可自动查询的资讯来源。</div><p class=\"ds-news-caption\">来源、交易所、标的与周期保持一致。</p></section></div></div>",
+      "css": ".ds-theme-pair{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.ds-preview-dark{background:#101318;padding:12px;max-width:100%}.ds-preview-light{background:#ffffff;padding:12px;max-width:100%}.ds-preview-dark .ds-news{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;color:#e6edf5;background:#101318}.ds-preview-dark .ds-news-query{display:flex;align-items:center;gap:8px}.ds-preview-dark .ds-news-input{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;flex:1;background:#101318;color:#e6edf5;border:1px solid #303a49;border-radius:4px;padding:5px 8px;min-height:22px}.ds-preview-dark .ds-news-input::placeholder{color:#9caabd}.ds-preview-dark .ds-news-input:hover{border-color:#536278}.ds-preview-dark .ds-news-input:focus-visible{outline:none;border-color:#f4b45f}.ds-preview-dark .ds-news-source{display:flex;justify-content:space-between;gap:12px;padding:6px;margin-top:12px;background:#181d26;border:1px solid #303a49;color:#9caabd}.ds-preview-dark .ds-news-article{padding:12px;margin-top:12px;background:#181d26;border:1px solid #303a49;min-height:60px}.ds-preview-dark .ds-news-caption{color:#9caabd;margin:12px 0 0}.ds-preview-light .ds-news{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;color:#202833;background:#ffffff}.ds-preview-light .ds-news-query{display:flex;align-items:center;gap:8px}.ds-preview-light .ds-news-input{font-family:\"Segoe UI\",\"Microsoft YaHei UI\",sans-serif;font-size:13px;flex:1;background:#ffffff;color:#202833;border:1px solid #c6cfda;border-radius:4px;padding:5px 8px;min-height:22px}.ds-preview-light .ds-news-input::placeholder{color:#526277}.ds-preview-light .ds-news-input:hover{border-color:#8898ac}.ds-preview-light .ds-news-input:focus-visible{outline:none;border-color:#965515}.ds-preview-light .ds-news-source{display:flex;justify-content:space-between;gap:12px;padding:6px;margin-top:12px;background:#f4f6f8;border:1px solid #c6cfda;color:#526277}.ds-preview-light .ds-news-article{padding:12px;margin-top:12px;background:#f4f6f8;border:1px solid #c6cfda;min-height:60px}.ds-preview-light .ds-news-caption{color:#526277;margin:12px 0 0}"
     }
   ],
   "narrative": {
     "northStar": "图表优先的研究终端",
-    "overview": "PA Agent 采用用户指定的 Webull / 富途牛牛交易工作台语言：炭黑画布、石墨工具区、清晰分隔线和克制的琥珀操作色。中文信息密度服务于长时间看图、核对来源和阅读 AI 分析；界面的注意力落在价格走势、当前数据状态及正在进行的分析上。\n\n这是现有 **PyQt6 + pyqtgraph 原生 Windows 桌面**的设计系统。来源是实际实现与 2026-12-02 的原生渲染，未套用 catalog world，未新增图片素材；Webull / 富途提供视觉和交互参考，PA Agent 保留自己的名称与功能。用户已选定单图和多图可切换、真实多周期获取、固定且不可折叠的侧栏。既有配置、模型行为、数据语义及用户字号继续生效。\n\n规范色值首先维护于 `pa_agent/gui/theme/tokens.py`，`dark.qss` 为 Qt 可直接解析的字面量镜像；本文件前置 token 是供设计工具读取的提取结果，不能替代运行时代码。组件行为以 `main_window.py`、`chart_workspace.py`、`chart_widget.py`、`workbench_navigation.py` 和 `ai_sidebar.py` 为依据。此文档记录本轮已构建状态；完成评审后的修正应同步更新本文件与 sidecar。",
+    "overview": "PA Agent 采用用户指定的 Webull / 富途牛牛交易工作台语言：深色主题保留炭黑画布和石墨工具区，浅色主题采用白色画布和冷灰工具面，两者共享清晰分隔线和克制的琥珀操作色。中文信息密度服务于长时间看图、核对来源和阅读 AI 分析；界面的注意力落在价格走势、当前数据状态及可追溯的分析结果上。\n\n这是现有 **PyQt6 + pyqtgraph 原生 Windows 桌面**的设计系统，合并了 2026-12-08 桌面改造中已实现的主题与组件规则。Webull / 富途提供视觉和交互参考，PA Agent 保留名称、应用图标、原生几何导航图标和中文 Windows 字体。固定导航连接首页与独立分析工作区；单图和多图可切换，图表与 AI 分析区保持可见。既有配置、数据语义及用户字号继续生效。\n\n两套语义色值维护于 `pa_agent/gui/theme/palette.py`，`tokens.py` 保留既有深色常量接口，`dark.qss` 提供原生控件样式；`apply.py` 统一应用浅色、深色或跟随系统的主题。本文件前置 token 提取实际复用值：无前缀项为深色，`light-` 为浅色对应项。布局与行为依据 `terminal.py`、`dashboard.py`、`news_panel.py`、`main_window.py`、`chart_workspace.py`、`chart_widget.py` 和 `workbench_navigation.py`。本轮采用代码与原生截图核对，没有图像生成。",
     "keyCharacteristics": [
-      "图表占中央主要面积，固定导航和 AI 分析区保持可见。",
+      "固定六项导航连接首页、分析、资讯、复盘、设置与帮助；分析中图表占主要面积。",
+      "深浅主题共享语义与控件形状，跟随系统通过主题事件更新。",
       "琥珀表示操作与选择，方向色和状态文字表达行情及任务进度。",
       "紧凑矩形控件、细分隔线和色阶构成层次。",
-      "每个图表显示品种、周期、实际根数和更新时间。",
+      "每个图表显示品种、周期、实际根数和快照时间，历史结果保留原提交时间与来源。",
+      "首页的统计、历史记录与自选列表使用真实保存资料，分母与待定状态直接可读。",
       "鼠标、键盘、滚动视口与后台取数配合长时间桌面使用。"
     ],
     "rules": [
@@ -494,27 +876,33 @@
         "section": "colors"
       },
       {
+        "name": "The Theme Parity Rule",
+        "body": "深浅主题共用信息层级、状态语义与交互形状；图表、对话框、资讯正文和分析输出随当前主题一起更新。系统模式解析为深色或浅色，使用同一套对应色值。",
+        "section": "colors"
+      },
+      {
         "name": "The Reading Continuity Rule",
         "body": "AI 正文保留用户字号；长内容在本区域换行或滚动，不能通过压缩字体来容纳。",
         "section": "typography"
       },
       {
         "name": "The Persistent Workbench Rule",
-        "body": "切换单图/多图保持主图与固定侧栏；工具就近放置，结果页在自己的视口滚动。",
+        "body": "固定导航提供唯一的全局入口；切换单图/多图保持主图与分析区。工具就近放置，首页、图表、历史结果和资讯在各自视口阅读与滚动。",
         "section": "layout"
       },
       {
         "name": "The Tonal Depth Rule",
         "body": "用既有表面色阶与边界组织工作区，保持图表和文字的视觉优先级。",
-        "section": "elevation & depth"
+        "section": "elevation"
       }
     ],
     "dos": [
-      "Do 从现有 Qt token 和组件提取、扩展规则，并同步 QSS 字面量镜像。",
-      "Do 保留固定侧栏、显式单图/多图选择、每格真实周期和数据状态。",
+      "Do 从语义 palette 和现有 Qt 组件扩展规则，同时核对浅色、深色及跟随系统的实际呈现。",
+      "Do 保留六项固定导航、显式单图/多图选择和独立的分析周期选择，每格展示真实周期与数据状态。",
       "Do 把实际根数、目标根数、快照时间、加载与失败信息放在对应图表附近。",
       "Do 保留可键盘操作的控件、完整标签、焦点边界和局部滚动区域。",
-      "Do 保留完整行情历史与现有绘制优化，以实际测试核对性能变化。"
+      "Do 保留完整行情历史与现有绘制优化，以实际测试核对性能变化。",
+      "Do 让历史记录、预测标记和统计分母保留原数据流与时间锚点，明确显示待定、过期、缺失及未执行状态。"
     ],
     "donts": [
       "Don't 增加未连接真实行为的交易、持仓、账户、新闻或工具入口。",

@@ -133,6 +133,10 @@ def create_data_source(kind: str | None, settings=None) -> DataSource:
         profile = source_profile(kind, settings)
         if profile is None:
             raise ValueError("该数据源已删除，请重新选择。")
+        if profile.transport.startswith("mcp_") and profile.mcp_catalog:
+            from pa_agent.data.mcp_market_source import MCPMarketSource
+
+            return MCPMarketSource(profile)
         return ConfiguredSource(profile)
     normalized = normalize_data_source_kind(kind, settings)
     if normalized == "tradingview":

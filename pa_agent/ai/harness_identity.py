@@ -78,6 +78,8 @@ def codex_identity(executable: Path, directory: Path, *, requested_model="", tim
             help_result.communicate()
             help_text = ""
         return {"backend": "codex", "model": model, "reasoning_effort": effort,
+                "supported_reasoning_efforts": [row["reasoningEffort"] for row in selected.get("supportedReasoningEfforts", [])
+                                                 if isinstance(row, dict) and row.get("reasoningEffort")],
                 "service_tiers": [row["id"] for row in selected.get("serviceTiers", [])],
                 "service_tier": config.get("service_tier") or "default",
                 "context_window": config.get("model_context_window"),

@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import os
-from datetime import timedelta
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -121,97 +119,14 @@ def request_json(profile: SourceProfile, variables: dict[str, str]):
         raise ConnectionError("接口未返回有效 JSON，请检查接口类型。") from None
 
 
-async def _mcp_request(profile: SourceProfile, *, discover: bool, variables: dict[str, str]):
-    from contextlib import AsyncExitStack
-
-    from mcp import ClientSession, StdioServerParameters
-    from mcp.client.sse import sse_client
-    from mcp.client.stdio import stdio_client
-    from mcp.client.streamable_http import streamablehttp_client
-
-    validate_profile(profile)
-    async with asyncio.timeout(profile.timeout_seconds), AsyncExitStack() as stack:
-        if profile.transport == "mcp_stdio":
-            errlog = stack.enter_context(open(os.devnull, "w"))
-            transport = stdio_client(
-                StdioServerParameters(
-                    command=profile.command, args=profile.args, env={**os.environ, **profile.env}
-                ),
-                errlog=errlog,
-            )
-        else:
-            factory = sse_client if profile.transport == "mcp_sse" else streamablehttp_client
-            transport = factory(
-                profile.url,
-                headers=connection_headers(profile),
-                timeout=profile.timeout_seconds,
-                sse_read_timeout=profile.timeout_seconds,
-            )
-        streams = await stack.enter_async_context(transport)
-        session = await stack.enter_async_context(
-            ClientSession(
-                streams[0],
-                streams[1],
-                read_timeout_seconds=timedelta(seconds=profile.timeout_seconds),
-            )
-        )
-        await session.initialize()
-        tools = []
-        cursor = None
-        while True:
-            page = await session.list_tools(cursor=cursor)
-            tools.extend(page.tools)
-            cursor = page.nextCursor
-            if not cursor or len(tools) >= 1000:
-                break
-        if discover:
-            return [tool.model_dump(mode="json", exclude_none=True) for tool in tools]
-        tool = next((tool for tool in tools if tool.name == profile.mcp_tool), None)
-        if tool is None:
-            raise ConnectionError("未找到所选 MCP 工具，请先读取工具列表并选择工具。")
-        arguments = expand(profile.mcp_arguments, variables)
-        from jsonschema import ValidationError, validate
-
-        try:
-            validate(arguments, tool.inputSchema)
-        except ValidationError:
-            raise ConnectionError("MCP 参数不符合工具要求，请参照工具参数说明填写。") from None
-        result = await session.call_tool(profile.mcp_tool, arguments)
-        if result.isError:
-            raise ConnectionError("MCP 工具返回错误，请检查参数、授权或服务额度。")
-        if result.structuredContent is not None:
-            return result.structuredContent
-        texts = [item.text for item in result.content if item.type == "text"]
-        if len(texts) == 1:
-            try:
-                return json.loads(texts[0])
-            except ValueError:
-                pass
-        return {"text": "\n".join(texts)}
-
-
 def mcp_request(
     profile: SourceProfile, *, discover: bool = False, variables: dict[str, str] | None = None
 ):
-    try:
-        return asyncio.run(_mcp_request(profile, discover=discover, variables=variables or {}))
-    except ConnectionError:
-        raise
-    except Exception as exc:
-        # SDK transport errors may contain the authenticated URL/headers.
-        def safe_message(error):
-            if isinstance(error, ConnectionError):
-                return str(error)
-            for child in getattr(error, "exceptions", ()):
-                message = safe_message(child)
-                if message:
-                    return message
-            return ""
+    from pa_agent.data.mcp_client import call_mcp_tool, discover_mcp
 
-        message = safe_message(exc)
-        raise ConnectionError(
-            message or "MCP 连接或调用失败，请检查服务地址、授权、工具参数和超时设置。"
-        ) from None
+    if discover:
+        return discover_mcp(profile)["tools"]
+    return call_mcp_tool(profile, profile.mcp_tool, expand(profile.mcp_arguments, variables or {}))
 
 
 def import_mcp_config(path: Path) -> list[SourceProfile]:
@@ -247,9 +162,11 @@ def import_mcp_config(path: Path) -> list[SourceProfile]:
                 command=entry.get("command", ""),
                 args=entry.get("args", []),
                 env=entry.get("env", {}),
-                mcp_tool="mx_finance_search_news"
-                if urlsplit(url).hostname == "mxapi.eastmoney.com"
-                else "",
+                mcp_tool=(
+                    "mx_finance_search_news"
+                    if urlsplit(url).hostname == "mxapi.eastmoney.com"
+                    else ""
+                ),
                 description="从本机 MCP 配置导入。",
             )
         )

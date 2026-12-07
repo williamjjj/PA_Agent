@@ -1,6 +1,6 @@
 """Help stays searchable and available without starting analysis or blocking the app."""
 from PyQt6.QtCore import Qt, QUrl
-from PyQt6.QtWidgets import QMenu, QPushButton
+from PyQt6.QtWidgets import QMenuBar, QPushButton
 
 from pa_agent.app_context import AppContext
 from pa_agent.config.settings import Settings
@@ -55,9 +55,9 @@ def test_main_f1_reuses_nonmodal_help_without_demo_entries(qtbot):
     assert not help_window.isModal()
     assert window.isEnabled()
     assert not window._analysis_in_progress
-    menus = window.menuBar().findChildren(QMenu)
-    assert "帮助" in [menu.title() for menu in menus]
-    assert all("演示" not in action.text() for menu in menus for action in menu.actions())
+    assert not window.findChildren(QMenuBar)
+    assert window._navigation.buttons["help"].text() == "帮助"
+    assert all("演示" not in action.text() for action in window.actions())
     assert all("演示" not in button.text() for button in window.findChildren(QPushButton))
     window._open_help("faq-data")
     assert window._help_dialog is help_window

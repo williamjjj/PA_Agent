@@ -2,19 +2,17 @@
 from __future__ import annotations
 
 import logging
-import sys
 import time
 from typing import Any
 
 from PyQt6.QtCore import QThread, QTimer, pyqtSignal, QObject
-from PyQt6.QtGui import QAction, QCloseEvent, QShowEvent
+from PyQt6.QtGui import QCloseEvent, QShowEvent
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QHBoxLayout,
     QLabel,
     QMainWindow,
-    QMenuBar,
     QMessageBox,
     QPushButton,
     QSizePolicy,
@@ -29,6 +27,7 @@ from pa_agent.ai.response_extract import reasoning_from_response
 from pa_agent.app_context import AppContext
 from pa_agent.gui.validation_debug_dialog import show_validation_debug_dialog
 from pa_agent.gui.worker_lifetime import retire_worker
+from pa_agent.gui.terminal import TerminalWorkspace
 
 logger = logging.getLogger(__name__)
 
@@ -260,7 +259,7 @@ class _AnalysisWorker(QThread):
 
 # ── MainWindow ────────────────────────────────────────────────────────────────
 
-class MainWindow(QMainWindow):
+class MainWindow(TerminalWorkspace, QMainWindow):
     """Top-level workbench: chart + AI sidebar (analysis / raw / decision)."""
 
     probe_status = pyqtSignal(str)
@@ -346,24 +345,11 @@ class MainWindow(QMainWindow):
         self._decision_tree_panel = self._ai_sidebar.decision_tree
         self._decision_flow_viz_panel = self._ai_sidebar.decision_flow_viz
 
-        from pa_agent.gui.workbench_navigation import WorkbenchNavigation
-
         self._central = QWidget()
         shell = QHBoxLayout(self._central)
         shell.setContentsMargins(0, 0, 0, 0)
         shell.setSpacing(0)
-        self._navigation = WorkbenchNavigation([
-            ("chart", "行情图表", lambda: self._chart_widget.setFocus()),
-            ("research", "AlphaGPT", self._open_quant_dialog),
-            ("news", "资讯 / MCP", self._open_information_dialog),
-            ("review", "增量复盘", self._open_review_dialog),
-            ("export", "导出分析", self._open_analysis_export),
-            ("source", "数据源", self._open_data_sources_dialog),
-            ("model", "模型设置", self._open_ai_model_settings_dialog),
-            ("settings", "通用设置", self._open_general_settings_dialog),
-        ])
-        shell.addWidget(self._navigation)
-        shell.addWidget(self._build_workbench(), 1)
+        self._build_terminal_shell(shell)
         self.setCentralWidget(self._central)
 
         # ── Status bar ────────────────────────────────────────────────────────
@@ -371,60 +357,6 @@ class MainWindow(QMainWindow):
         self.setStatusBar(self._status_bar)
         self._status_bar.showMessage("就绪")
         self._refresh_api_key_ui_state()
-
-        # ── Native menu bar ────────────────────────────────────────────
-        menu_bar: QMenuBar = self.menuBar()  # type: ignore[assignment]
-        # macOS 原生菜单栏只认 QMenu 下拉菜单，不认顶层 QAction，
-        # 强制禁用原生菜单栏以保持跨平台一致的按钮式菜单栏体验。
-        if sys.platform == "darwin":
-            menu_bar.setNativeMenuBar(False)
-
-        file_menu = menu_bar.addMenu("文件")
-        research_menu = menu_bar.addMenu("研究")
-        settings_menu = menu_bar.addMenu("设置")
-
-        # All existing actions remain accessible in the native menu and rail.
-        _ai_model_action = QAction("AI 模型设置", self)
-        _ai_model_action.triggered.connect(self._open_ai_model_settings_dialog)
-        settings_menu.addAction(_ai_model_action)
-
-        # 2. 飞书发送通知设置 — 点击直接弹对话框（无下拉）
-        _feishu_action = QAction("飞书发送通知设置", self)
-        _feishu_action.triggered.connect(self._open_feishu_settings_dialog)
-        settings_menu.addAction(_feishu_action)
-
-        # 3. 其他通用设置 — 点击直接弹对话框（无下拉）
-        _general_action = QAction("其他通用设置", self)
-        _general_action.triggered.connect(self._open_general_settings_dialog)
-        settings_menu.addAction(_general_action)
-
-        data_action = QAction("管理数据源", self)
-        data_action.triggered.connect(self._open_data_sources_dialog)
-        settings_menu.addAction(data_action)
-        information_action = QAction("资讯与 MCP", self)
-        information_action.triggered.connect(self._open_information_dialog)
-        research_menu.addAction(information_action)
-
-        export_action = QAction("导出分析", self)
-        export_action.triggered.connect(self._open_analysis_export)
-        file_menu.addAction(export_action)
-
-        quant_action = QAction("AlphaGPT 量化研究", self)
-        quant_action.triggered.connect(self._open_quant_dialog)
-        research_menu.addAction(quant_action)
-
-        review_action = QAction("增量复盘", self)
-        review_action.triggered.connect(self._open_review_dialog)
-        research_menu.addAction(review_action)
-
-        help_menu = menu_bar.addMenu("帮助")
-        guide_action = QAction("使用指南", self)
-        guide_action.setShortcut("F1")
-        guide_action.triggered.connect(lambda: self._open_help("quickstart"))
-        help_menu.addAction(guide_action)
-        faq_action = QAction("常见问题", self)
-        faq_action.triggered.connect(lambda: self._open_help("faq-data"))
-        help_menu.addAction(faq_action)
 
     def _open_help(self, topic_id: str = "quickstart") -> None:
         """Keep one nonmodal help window alongside the workbench."""
@@ -437,15 +369,6 @@ class MainWindow(QMainWindow):
         self._help_dialog.show()
         self._help_dialog.raise_()
         self._help_dialog.activateWindow()
-
-    def _open_quant_dialog(self) -> None:
-        from pa_agent.gui.quant_dialog import QuantDialog
-        dialog = QuantDialog(getattr(self._chart_widget, "_latest_frame", None),
-                             source=self._current_data_source_kind(), parent=self,
-                             settings=self._ctx.settings, exchange=self._tv_exchange_text(),
-                             snapshot_provider=lambda: (self._chart_widget._latest_frame,
-                                 self._current_data_source_kind(), self._tv_exchange_text()))
-        dialog.exec()
 
     def _open_review_dialog(self) -> None:
         from pa_agent.gui.review_dialog import ReviewDialog
@@ -498,10 +421,13 @@ class MainWindow(QMainWindow):
 
     def _open_information_dialog(self) -> None:
         from pa_agent.gui.information_dialog import InformationDialog
-        dialog = InformationDialog(self._ctx, self._symbol_combo.currentText().strip(), self._tf_combo.currentText(), self)
+        dialog = InformationDialog(self._ctx, self._symbol_combo.currentText().strip(), self._tf_combo.currentText(), self,
+                                   identity=self._current_instrument())
         dialog.exec()
         self._reload_data_source_choices()
-        count = sum(item.get("symbol") == self._symbol_combo.currentText().strip() for item in self._ctx.information_context)
+        from pa_agent.data.information import selected_context
+        count = len(selected_context(self._ctx.information_context,
+                                     self._symbol_combo.currentText().strip(), identity=self._current_instrument()))
         self._status_bar.showMessage(f"当前品种已附加 {count} 份外部资讯资料。")
 
     def _build_workbench(self) -> QWidget:
@@ -771,13 +697,14 @@ class MainWindow(QMainWindow):
         self._ai_mode_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
 
         outer_layout.addLayout(ctrl_layout)
+        self._build_timeframe_controls(analysis_controls)
         analysis_controls.addStretch(1)
         analysis_controls.addWidget(self._cancel_task_btn)
         analysis_controls.addWidget(self._submit_btn)
         outer_layout.addLayout(analysis_controls)
 
         self._api_key_alert_label = QLabel(
-            "请点击左上角「AI 模型」，选择已登录的本地 agent，或配置 API 接口。"
+            "请打开侧栏「设置 → AI 模型」，选择已登录的本地 Harness，或配置 API 接口。"
         )
         self._api_key_alert_label.setWordWrap(True)
         self._api_key_alert_label.setStyleSheet(
@@ -854,14 +781,15 @@ class MainWindow(QMainWindow):
         inspector_layout.addWidget(self._disclaimer_label)
         workbench.addWidget(inspector)
 
-        workbench.setStretchFactor(0, 3)
-        workbench.setStretchFactor(1, 1)
-        workbench.setSizes([1000, 380])
+        workbench.setStretchFactor(0, 1)
+        workbench.setStretchFactor(1, 0)
+        workbench.setSizes([900, 420])
 
         # ── SummaryStrip: 5-metric card strip above workbench ─────────────────
         from pa_agent.gui.widgets.summary_strip import SummaryStrip
         self._summary_strip = SummaryStrip()
         outer_layout.addWidget(self._summary_strip)
+        self._build_batch_status(outer_layout)
 
         outer_layout.addWidget(workbench, stretch=1)
 
@@ -911,6 +839,8 @@ class MainWindow(QMainWindow):
             primary_source=getattr(self._ctx, "data_source", None),
         )
         self._comparison_context = identity
+        self._sync_terminal_instrument()
+        self._update_timeframe_caption()
         return changed
 
     def _connect_event_bus(self) -> None:
@@ -1025,7 +955,11 @@ class MainWindow(QMainWindow):
             "stage_prompt_ready",
             "stage2_files_ready",
             "retry_occurred",
+            "frame_ready", "progress_event", "prompt", "text", "record", "completed", "failed",
         ):
+            if signal_name == "finished" and hasattr(worker, "completed"):
+                # The actual QThread.finished also owns retire_worker cleanup.
+                continue
             signal = getattr(worker, signal_name, None)
             if signal is None:
                 continue
@@ -1066,6 +1000,9 @@ class MainWindow(QMainWindow):
         self._worker = None
         if not _qobject_alive(worker):
             return
+        cancel = getattr(worker, "cancel", None)
+        if callable(cancel):
+            cancel()
         self._disconnect_analysis_worker(worker)
         if worker.isRunning():
             self._zombie_workers = [*getattr(self, "_zombie_workers", []), worker]
@@ -2125,7 +2062,7 @@ class MainWindow(QMainWindow):
                 "price": float(bars[0].close), "observed_at_ms": int(time.time()*1000),
                 "symbol": self._symbol_combo.currentText().strip(),
                 "timeframe": self._tf_combo.currentText(),
-                "source": self._current_data_source_kind(), "exchange": self._tv_exchange_text(),
+                "source": self._current_data_source_kind(), "exchange": self._current_instrument().get("exchange", ""),
                 "latest_closed_ts": max((bar.ts_open for bar in bars if bar.closed), default=0),
             }
             self._update_live_price_label(bars)
@@ -2397,7 +2334,7 @@ class MainWindow(QMainWindow):
             from pa_agent.records.analysis_history import find_latest_successful_record
 
             previous = find_latest_successful_record(
-                symbol=symbol, timeframe=timeframe
+                symbol=symbol, timeframe=timeframe, identity=self._current_instrument()
             )
             if previous is None:
                 return
@@ -2830,13 +2767,9 @@ class MainWindow(QMainWindow):
             logger.warning("_check_keep_analysis error: %s", exc, exc_info=True)
 
     def _on_submit_analysis(self) -> None:
-        """Handle the '提交分析' / '增量分析' button click.
-
-        When an eligible prior record is available the button label reads
-        '增量分析' and we honour that by passing force_incremental=True so
-        the user never needs a separate button.
-        """
-        self._begin_submit_analysis(force_incremental=self._incremental_available)
+        """Submit every selected timeframe with its own compatible history."""
+        # Each selected period resolves its own compatible incremental history.
+        self._begin_submit_analysis(force_incremental=False)
 
     def _on_submit_incremental_analysis(self) -> None:
         """Handle the '增量分析' button click — always try incremental mode."""
@@ -2907,6 +2840,11 @@ class MainWindow(QMainWindow):
         """Build snapshot and run two-stage analysis (after optional bar-close wait)."""
         if snapshot_bars is None:
             snapshot_bars = self._bars_for_analysis_submit(bar_count)
+        selected = self._selected_analysis_timeframes()
+        if len(selected) > 1 or timeframe not in selected:
+            self._start_analysis_with_bars(symbol, timeframe, bar_count, snapshot_bars or [],
+                                           force_incremental=force_incremental)
+            return
         if snapshot_bars is None or not self._bars_sufficient_for_analysis(
             snapshot_bars, bar_count
         ):
@@ -3016,70 +2954,9 @@ class MainWindow(QMainWindow):
         *,
         force_incremental: bool = False,
     ) -> None:
-        """Prepare analysis off the UI thread, then launch the AI worker."""
-        self._sync_buffer_from_snapshot_bars(snapshot_bars)
-
-        settings = getattr(self._ctx, "settings", None)
-        threshold = int(
-            getattr(getattr(settings, "general", None), "incremental_max_new_bars", 10)
-        )
-
-        self._analysis_in_progress = True
-        self._last_analysis_had_error = False
-        self._update_submit_button_state()
-        self._status_bar.showMessage("准备分析…（构建快照）")
-        self._decision_badge.setText("准备中…")
-
-        from pa_agent.gui.analysis_prep_worker import AnalysisPrepWorker
-
-        self._task_started_at = time.monotonic()
-        self._task_stage = "准备分析快照"
-        self._cancel_analysis_prep_worker()
-        prep_id = object()
-        self._prep_worker_id = prep_id
-        prep = AnalysisPrepWorker(
-            bars_raw=list(snapshot_bars),
-            symbol=symbol,
-            timeframe=timeframe,
-            bar_count=bar_count,
-            now_ms=self._reference_now_ms(),
-            force_incremental=force_incremental,
-            incremental_threshold=threshold,
-            parent=None,
-        )
-        self._prep_worker = prep
-
-        def _on_ready(result: Any) -> None:
-            if getattr(self, "_prep_worker_id", None) is not prep_id:
-                return
-            if not _qobject_alive(self):
-                return
-            self._prep_worker = None
-            self._launch_analysis_worker(
-                symbol=symbol,
-                timeframe=timeframe,
-                bar_count=bar_count,
-                snapshot_bars=snapshot_bars,
-                prep=result,
-                force_incremental=force_incremental,
-            )
-
-        def _on_failed(msg: str) -> None:
-            if getattr(self, "_prep_worker_id", None) is not prep_id:
-                return
-            if not _qobject_alive(self):
-                return
-            self._prep_worker = None
-            self._analysis_in_progress = False
-            self._update_submit_button_state()
-            self._status_bar.showMessage(msg or "准备分析失败")
-            self._decision_badge.setText("")
-
-        prep.ready.connect(_on_ready)
-        prep.failed.connect(_on_failed)
-        prep.start()
-        retire_worker(prep)
-        self._update_task_progress()
+        """All manual, continuous and bar-close submissions share one concurrent path."""
+        self._start_concurrent_analysis(symbol, timeframe, bar_count, snapshot_bars,
+                                        force_incremental=force_incremental)
 
     def _launch_analysis_worker(
         self,
@@ -3283,7 +3160,8 @@ class MainWindow(QMainWindow):
                 format_bar_ts,
             )
 
-            previous = find_latest_successful_record(symbol=symbol, timeframe=timeframe)
+            previous = find_latest_successful_record(symbol=symbol, timeframe=timeframe,
+                                                      identity=self._current_instrument())
             if previous is None:
                 return None, None, None
 
@@ -3335,7 +3213,8 @@ class MainWindow(QMainWindow):
                 find_latest_successful_record,
             )
 
-            previous = find_latest_successful_record(symbol=symbol, timeframe=timeframe)
+            previous = find_latest_successful_record(symbol=symbol, timeframe=timeframe,
+                                                      identity=self._current_instrument())
             if previous is None:
                 return (
                     f"无法强制增量分析：未找到 {symbol} {timeframe} 的成功分析记录。"
@@ -3386,9 +3265,7 @@ class MainWindow(QMainWindow):
             inner = prepare_stage2_for_ui(
                 decision,
                 stage1_json=stage1_diag or None,
-                skip_next_bar=not bool(
-                    getattr(getattr(self._ctx.settings, "general", None), "enable_next_bar_prediction", False)
-                ) if self._ctx.settings is not None else False,
+                skip_next_bar=not isinstance(decision.get("next_bar_prediction"), dict),
             )
             from pa_agent.gui.chart_decision_overlay import enrich_decision_for_chart_overlay
 
@@ -3405,6 +3282,11 @@ class MainWindow(QMainWindow):
                 previous_record=getattr(self, "_analysis_previous_record", None),
                 cooldown_bars=cooldown,
             )
+            analysis_frame = getattr(self, "_last_analysis_frame", None)
+            record = getattr(self, "_last_analysis_record", None)
+            if analysis_frame is not None and analysis_frame.bars:
+                chart_decision["chart_anchor_ts"] = analysis_frame.bars[0].ts_open
+            chart_decision["chart_issued_at_ms"] = getattr(getattr(record, "meta", None), "completed_at_ms", None) or 0
             self._chart_widget.set_decision(chart_decision)
             stance = None
             if self._ctx.settings is not None:
@@ -3710,6 +3592,8 @@ class MainWindow(QMainWindow):
 
     def _on_record_ready_impl(self, record: Any) -> None:
         self._last_analysis_record = record
+        from pa_agent.gui.record_result_dialog import record_model_caption
+        self._ai_mode_label.setText("该记录使用：" + record_model_caption(record))
         for stage in ("stage2_response", "stage1_response"):
             response = getattr(record, stage, None)
             if isinstance(response, dict) and isinstance(response.get("runtime_metadata"), dict):
@@ -3823,9 +3707,7 @@ class MainWindow(QMainWindow):
             inner = prepare_stage2_for_ui(
                 s2_full if isinstance(s2_full, dict) else {},
                 stage1_json=s1_diag if isinstance(s1_diag, dict) else None,
-                skip_next_bar=not bool(
-                    getattr(getattr(self._ctx.settings, "general", None), "enable_next_bar_prediction", False)
-                ) if self._ctx.settings is not None else False,
+                skip_next_bar=not isinstance(s2_full.get("next_bar_prediction"), dict),
             )
             meta = getattr(record, "meta", None)
             stance = getattr(meta, "decision_stance", None) if meta is not None else None
@@ -4057,28 +3939,7 @@ class MainWindow(QMainWindow):
                 logger.warning("Trade record logging failed: %s", exc)
 
             try:
-                from pa_agent.notify.feishu_notifier import send_order_signal as send_feishu_order
                 from pa_agent.notify.pushplus_notifier import send_order_signal as send_pushplus_order
-                from pa_agent.records.trade_logger import _TRADE_RECORDS_DIR
-
-                safe_sym = meta_symbol.replace("/", "-").replace("\\", "-")
-                safe_tf = meta_timeframe.replace("/", "-")
-                img_glob = f"{safe_sym}_{safe_tf}_*.png"
-                candidates = sorted(
-                    _TRADE_RECORDS_DIR.glob(img_glob),
-                    key=lambda p: p.stat().st_mtime,
-                    reverse=True,
-                )
-                latest_img = candidates[0] if candidates else None
-
-                send_feishu_order(
-                    decision_inner=inner,
-                    stage2_full=decision,
-                    symbol=meta_symbol,
-                    timeframe=meta_timeframe,
-                    chart_image_path=latest_img,
-                    settings=settings,
-                )
                 from pa_agent.notify.pushplus_notifier import pushplus_is_active
 
                 if pushplus_is_active(settings):
@@ -4177,6 +4038,10 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent | None) -> None:
         """Stop background work before Qt destroys widgets."""
         self._window_closing = True
+        for panel_name in ("_dashboard", "_news_panel"):
+            panel = getattr(self, panel_name, None)
+            if panel is not None:
+                panel.shutdown()
         workspace = getattr(self, "_chart_workspace", None)
         if workspace is not None:
             workspace.cancel_fetches()
@@ -4277,18 +4142,6 @@ class MainWindow(QMainWindow):
                 update_api_key(key)
             self._update_ai_mode_label()
             self._refresh_api_key_ui_state()
-
-    def _open_feishu_settings_dialog(self) -> None:
-        """打开飞书机器人设置对话框."""
-        from pa_agent.gui.feishu_settings_dialog import FeishuSettingsDialog
-        from pa_agent.config.settings import Settings
-
-        settings: Settings = self._ctx.settings  # type: ignore[assignment]
-        if settings is None:
-            settings = Settings()
-
-        dlg = FeishuSettingsDialog(settings=settings, parent=self)
-        dlg.exec()
 
     def _open_general_settings_dialog(self) -> None:
         """打开通用设置对话框."""
@@ -4463,7 +4316,8 @@ class MainWindow(QMainWindow):
             if frame is None:
                 raise ValueError("frame is None")
 
-            previous = find_latest_successful_record(symbol=symbol, timeframe=timeframe)
+            previous = find_latest_successful_record(symbol=symbol, timeframe=timeframe,
+                                                      identity=self._current_instrument())
             if previous is None:
                 raise ValueError("no prior record")
 

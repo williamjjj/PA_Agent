@@ -6,15 +6,10 @@ from typing import TYPE_CHECKING
 import pyqtgraph as pg
 from PyQt6.QtCore import QLineF, QRectF, Qt
 from PyQt6.QtGui import QColor, QPainter, QPen, QPicture
+from pa_agent.gui.theme.palette import palette
 
 if TYPE_CHECKING:
     from pa_agent.data.base import KlineBar
-
-# Candle colors — brighter for better contrast on dark backgrounds
-# close >= open → price went UP → green
-# close <  open → price went DOWN → red
-_COLOR_UP = QColor(0, 208, 132)    # #00d084  vivid green
-_COLOR_DOWN = QColor(255, 71, 87)  # #ff4757  vivid red
 
 # Candle body width as a fraction of the x-spacing (0..1)
 _BODY_WIDTH = 0.68
@@ -83,7 +78,7 @@ class CandleItem(pg.GraphicsObject):
 
     @staticmethod
     def _paint_closed(p: QPainter, bar: "KlineBar", x: float) -> None:
-        color = _COLOR_UP if bar.close >= bar.open else _COLOR_DOWN
+        color = QColor(palette()["up" if bar.close >= bar.open else "down"])
         p.setPen(QPen(color, 0))
         p.setBrush(color)
         half = _BODY_WIDTH / 2.0
@@ -94,7 +89,7 @@ class CandleItem(pg.GraphicsObject):
 
     @staticmethod
     def _paint_forming(p: QPainter, bar: "KlineBar", x: float) -> None:
-        base = _COLOR_UP if bar.close >= bar.open else _COLOR_DOWN
+        base = QColor(palette()["up" if bar.close >= bar.open else "down"])
         outline = QColor(base.red(), base.green(), base.blue(), 255)
         fill = QColor(base.red(), base.green(), base.blue(), 70)
         wick_pen = QPen(outline, 1)

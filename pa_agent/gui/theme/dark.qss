@@ -132,10 +132,6 @@ QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabl
     background-color: #181d26;
     color: #7f8b9d;
 }
-QComboBox::drop-down {
-    border: none;
-    width: 22px;
-}
 QComboBox QAbstractItemView {
     background-color: #202733;
     color: #e6edf5;

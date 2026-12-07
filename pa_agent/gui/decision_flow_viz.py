@@ -1,4 +1,4 @@
-"""Decision flow visualization — branched sci-fi flowchart (gate + strategy path)."""
+"""Native decision flow visualization for gate and strategy paths."""
 from __future__ import annotations
 
 import math
@@ -10,7 +10,6 @@ from PyQt6.QtGui import (
     QBrush,
     QColor,
     QFont,
-    QLinearGradient,
     QPainter,
     QPainterPath,
     QPen,
@@ -37,6 +36,8 @@ from pa_agent.ai.decision_tree import (
     plain_trace_question,
 )
 from pa_agent.gui.theme import tokens as T
+from pa_agent.gui.theme import palette, semantic_color, theme_manager
+from pa_agent.gui.theme.palette import themed_stylesheet
 
 _OUTCOME_ZH = {
     "wait": "等待",
@@ -69,14 +70,15 @@ _TERMINAL_H = 132
 _LEVEL_DY = 270
 _BRANCH_DX = 360
 _PLAY_TICK_MS = 40
-_FX_TICK_MS = 60
-_ANIM_PHASE = 0.0
 
-_NEON_CYAN = "#37f8ff"
-_NEON_BLUE = "#58a6ff"
-_NEON_VIOLET = "#a371f7"
-_NEON_AMBER = "#ffcf33"
-_GLASS_BG = "#09111d"
+_NEON_CYAN = T.ACCENT_PRIMARY
+_NEON_BLUE = T.BLUE
+_NEON_VIOLET = T.BLUE
+_NEON_AMBER = T.ACCENT_PRIMARY
+
+
+def _theme_color(value: str) -> QColor:
+    return QColor(semantic_color(value))
 
 
 def _font_ui(pt: int, *, bold: bool = False, mono: bool = False) -> QFont:
@@ -90,22 +92,6 @@ def _font_ui(pt: int, *, bold: bool = False, mono: bool = False) -> QFont:
 def _answer_color(answer: str) -> str:
     base = str(answer).split("（", 1)[0]
     return _ANSWER_COLOR.get(base, T.ACCENT_PRIMARY)
-
-
-def _draw_corner_brackets(painter: QPainter, rect: QRectF, color: QColor) -> None:
-    """Draw HUD-style card corner brackets."""
-    painter.setPen(QPen(color, 2))
-    l = 18
-    x0, x1 = rect.left(), rect.right()
-    y0, y1 = rect.top(), rect.bottom()
-    painter.drawLine(QPointF(x0 + 8, y0), QPointF(x0 + 8 + l, y0))
-    painter.drawLine(QPointF(x0, y0 + 8), QPointF(x0, y0 + 8 + l))
-    painter.drawLine(QPointF(x1 - 8 - l, y0), QPointF(x1 - 8, y0))
-    painter.drawLine(QPointF(x1, y0 + 8), QPointF(x1, y0 + 8 + l))
-    painter.drawLine(QPointF(x0 + 8, y1), QPointF(x0 + 8 + l, y1))
-    painter.drawLine(QPointF(x0, y1 - 8 - l), QPointF(x0, y1 - 8))
-    painter.drawLine(QPointF(x1 - 8 - l, y1), QPointF(x1 - 8, y1))
-    painter.drawLine(QPointF(x1, y1 - 8 - l), QPointF(x1, y1 - 8))
 
 
 def _taken_branch_side(item: dict[str, Any]) -> Literal["left", "right", "down"]:
@@ -135,61 +121,7 @@ class _Placed:
 
 class _FlowScene(QGraphicsScene):
     def drawBackground(self, painter: QPainter, rect: QRectF) -> None:  # noqa: N802
-        global _ANIM_PHASE
-        grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        grad.setColorAt(0, QColor("#020711"))
-        grad.setColorAt(0.48, QColor("#07111f"))
-        grad.setColorAt(1, QColor("#030409"))
-        painter.fillRect(rect, QBrush(grad))
-
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        center = rect.center()
-        halo = QLinearGradient(center.x() - rect.width() * 0.45, center.y(), center.x() + rect.width() * 0.45, center.y())
-        c0 = QColor(_NEON_BLUE)
-        c0.setAlpha(0)
-        c1 = QColor(_NEON_CYAN)
-        c1.setAlpha(24)
-        halo.setColorAt(0, c0)
-        halo.setColorAt(0.5, c1)
-        halo.setColorAt(1, c0)
-        painter.fillRect(rect, QBrush(halo))
-
-        step = 32
-        left = int(rect.left()) - (int(rect.left()) % step)
-        top = int(rect.top()) - (int(rect.top()) % step)
-        painter.setPen(QPen(QColor(34, 231, 255, 36)))
-        x = left
-        while x < rect.right():
-            painter.drawLine(int(x), int(rect.top()), int(x), int(rect.bottom()))
-            x += step
-        y = top
-        while y < rect.bottom():
-            painter.drawLine(int(rect.left()), int(y), int(rect.right()), int(y))
-            y += step
-
-        major = step * 4
-        left = int(rect.left()) - (int(rect.left()) % major)
-        top = int(rect.top()) - (int(rect.top()) % major)
-        painter.setPen(QPen(QColor(88, 166, 255, 58)))
-        x = left
-        while x < rect.right():
-            painter.drawLine(int(x), int(rect.top()), int(x), int(rect.bottom()))
-            x += major
-        y = top
-        while y < rect.bottom():
-            painter.drawLine(int(rect.left()), int(y), int(rect.right()), int(y))
-            y += major
-
-        scan_y = rect.top() + ((rect.height() + 220) * ((_ANIM_PHASE * 0.18) % 1.0)) - 110
-        scan = QLinearGradient(rect.left(), scan_y - 34, rect.left(), scan_y + 34)
-        transparent = QColor(_NEON_CYAN)
-        transparent.setAlpha(0)
-        bright = QColor(_NEON_CYAN)
-        bright.setAlpha(34)
-        scan.setColorAt(0, transparent)
-        scan.setColorAt(0.5, bright)
-        scan.setColorAt(1, transparent)
-        painter.fillRect(QRectF(rect.left(), scan_y - 34, rect.width(), 68), QBrush(scan))
+        painter.fillRect(rect, QColor(palette()["canvas"]))
 
 
 class _BranchEdge(QGraphicsObject):
@@ -214,34 +146,17 @@ class _BranchEdge(QGraphicsObject):
         return QRectF(self._p0, self._p1).normalized().adjusted(-40, -24, 40, 24)
 
     def paint(self, painter: QPainter, _option: Any, _widget: Any = None) -> None:
-        global _ANIM_PHASE
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        col = QColor(_NEON_CYAN if self._active else T.TEXT_MUTED)
-        if not self._active:
-            col.setAlpha(90)
+        col = _theme_color(_NEON_CYAN if self._active else T.TEXT_MUTED)
         path = self._curve()
 
-        glow = QPen(QColor(col.red(), col.green(), col.blue(), 72 if self._active else 25))
-        glow.setWidth(11 if self._active else 4)
-        painter.setPen(glow)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawPath(path)
         pen = QPen(col)
         pen.setWidth(3 if self._active else 2)
         if not self._active:
             pen.setStyle(Qt.PenStyle.DotLine)
         painter.setPen(pen)
         painter.drawPath(path)
-
-        if self._active:
-            painter.setPen(Qt.PenStyle.NoPen)
-            for i in range(3):
-                pct = (_ANIM_PHASE * 0.42 + i * 0.33) % 1.0
-                pt = path.pointAtPercent(pct)
-                dot = QColor(_NEON_CYAN)
-                dot.setAlpha(210 - i * 45)
-                painter.setBrush(QBrush(dot))
-                painter.drawEllipse(pt, 5.5 - i, 5.5 - i)
 
         # Arrow
         painter.setBrush(QBrush(col))
@@ -270,7 +185,7 @@ class _BranchEdge(QGraphicsObject):
             )
             badge_w, badge_h = 56, 26
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QBrush(QColor(8, 12, 20, 240)))
+            painter.setBrush(QBrush(QColor(palette()["panel"])))
             painter.drawRoundedRect(
                 QRectF(
                     mid.x() - badge_w / 2,
@@ -311,12 +226,12 @@ class _PhaseBandItem(QGraphicsObject):
 
     def paint(self, painter: QPainter, _option: Any, _widget: Any = None) -> None:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pen = QPen(QColor(_NEON_VIOLET))
+        pen = QPen(_theme_color(_NEON_VIOLET))
         painter.setPen(pen)
         painter.drawLine(QPointF(-260, 0), QPointF(-70, 0))
         painter.drawLine(QPointF(70, 0), QPointF(260, 0))
         painter.setFont(_font_ui(11, bold=True))
-        painter.setBrush(QBrush(QColor(163, 113, 247, 28)))
+        painter.setBrush(QBrush(QColor(palette()["blue_bg"])))
         painter.drawRoundedRect(QRectF(-86, -15, 172, 30), 10, 10)
         painter.drawText(QRectF(-70, -12, 140, 24), int(Qt.AlignmentFlag.AlignCenter), self._title)
 
@@ -372,48 +287,20 @@ class _DecisionNode(QGraphicsObject):
     def paint(self, painter: QPainter, _option: Any, _widget: Any = None) -> None:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = _NODE_W, _NODE_H
-        accent = QColor(_answer_color(self._answer))
+        accent = _theme_color(_answer_color(self._answer))
         if self._skipped:
-            accent = QColor(T.TEXT_MUTED)
+            accent = _theme_color(T.TEXT_MUTED)
         rect = QRectF(-w / 2, 0, w, h)
 
-        if self._hover:
-            glow = QPen(QColor(accent.red(), accent.green(), accent.blue(), 120))
-            glow.setWidth(14)
-            painter.setPen(glow)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRoundedRect(rect.adjusted(-6, -6, 6, 6), 22, 22)
-
-        grad = QLinearGradient(0, 0, 0, h)
-        grad.setColorAt(0, QColor("#172943"))
-        grad.setColorAt(0.5, QColor(_GLASS_BG))
-        grad.setColorAt(1, QColor("#030711"))
-        painter.setBrush(QBrush(grad))
-        painter.setPen(QPen(QColor(accent.red(), accent.green(), accent.blue(), 175), 2))
-        painter.drawRoundedRect(rect, 18, 18)
-        _draw_corner_brackets(
-            painter,
-            rect.adjusted(5, 5, -5, -5),
-            QColor(accent.red(), accent.green(), accent.blue(), 180),
-        )
-
-        # A status stripe makes the answer visible even when zoomed out.
-        painter.setPen(Qt.PenStyle.NoPen)
-        stripe = QLinearGradient(-w / 2, 0, -w / 2, h)
-        bright = QColor(accent)
-        dim = QColor(accent)
-        dim.setAlpha(30)
-        stripe.setColorAt(0, bright)
-        stripe.setColorAt(0.55, dim)
-        stripe.setColorAt(1, bright)
-        painter.setBrush(QBrush(stripe))
-        painter.drawRoundedRect(QRectF(-w / 2, 0, 12, h), 6, 6)
+        painter.setBrush(QBrush(QColor(palette()["raised" if self._hover else "panel"])))
+        painter.setPen(QPen(accent, 3 if self._hover else 2))
+        painter.drawRoundedRect(rect, 5, 5)
 
         pad_x = 24
         inner_w = w - pad_x * 2
 
         painter.setFont(_font_ui(12, bold=True))
-        painter.setPen(QPen(QColor(T.TEXT_MUTED)))
+        painter.setPen(QPen(_theme_color(T.TEXT_MUTED)))
         painter.drawText(
             QRectF(-w / 2 + pad_x, 14, inner_w * 0.62, 24),
             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
@@ -421,7 +308,7 @@ class _DecisionNode(QGraphicsObject):
         )
 
         painter.setFont(_font_ui(12, mono=True, bold=True))
-        painter.setPen(QPen(QColor(_NEON_CYAN)))
+        painter.setPen(QPen(_theme_color(_NEON_CYAN)))
         painter.drawText(
             QRectF(w / 2 - pad_x - 170, 14, 170, 24),
             int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
@@ -433,7 +320,7 @@ class _DecisionNode(QGraphicsObject):
             meta = f"{meta} · {self._bar_range}" if meta else self._bar_range
         if meta:
             painter.setFont(_font_ui(11))
-            painter.setPen(QPen(QColor(T.TEXT_SECONDARY)))
+            painter.setPen(QPen(_theme_color(T.TEXT_SECONDARY)))
             painter.drawText(
                 QRectF(-w / 2 + pad_x, 38, inner_w, 22),
                 int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
@@ -442,7 +329,7 @@ class _DecisionNode(QGraphicsObject):
 
         question_rect = QRectF(-w / 2 + pad_x, 66, inner_w, 76)
         painter.setFont(_font_ui(16, bold=True))
-        painter.setPen(QPen(QColor(T.TEXT_PRIMARY)))
+        painter.setPen(QPen(_theme_color(T.TEXT_PRIMARY)))
         painter.save()
         painter.setClipRect(question_rect)
         painter.drawText(
@@ -465,12 +352,6 @@ class _DecisionNode(QGraphicsObject):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(QColor(accent.red(), accent.green(), accent.blue(), 34)))
         painter.drawRoundedRect(footer_rect, 10, 10)
-        painter.setBrush(QBrush(QColor(55, 248, 255, 26)))
-        painter.drawRoundedRect(
-            QRectF(w / 2 - pad_x - 116, h - 44, 116, 30),
-            10,
-            10,
-        )
         painter.setFont(_font_ui(14, bold=True))
         painter.setPen(QPen(accent))
         painter.save()
@@ -481,28 +362,21 @@ class _DecisionNode(QGraphicsObject):
             f"结论：{ans}",
         )
         painter.restore()
-        painter.setFont(_font_ui(10, mono=True, bold=True))
-        painter.setPen(QPen(QColor(_NEON_CYAN)))
-        painter.drawText(
-            QRectF(w / 2 - pad_x - 108, h - 44, 96, 30),
-            int(Qt.AlignmentFlag.AlignCenter),
-            "NODE" if self._item.get("source") == "local_rules" else "AI NODE",
-        )
         # Show override badge if AI overrode the program decision
         if self._overridden:
             badge_rect = QRectF(w / 2 - pad_x - 108, 12, 96, 22)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QBrush(QColor(_NEON_AMBER)))
+            painter.setBrush(QBrush(_theme_color(_NEON_AMBER)))
             painter.drawRoundedRect(badge_rect, 6, 6)
             painter.setFont(_font_ui(9, bold=True))
-            painter.setPen(QPen(QColor("#000000")))
+            painter.setPen(QPen(QColor(palette()["on_accent"])))
             painter.drawText(
                 badge_rect,
                 int(Qt.AlignmentFlag.AlignCenter),
                 "AI覆盖",
             )
             # Also draw amber border on top of the normal border
-            painter.setPen(QPen(QColor(_NEON_AMBER), 2))
+            painter.setPen(QPen(_theme_color(_NEON_AMBER), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(rect, 18, 18)
 
@@ -529,7 +403,7 @@ class _AltBranchNode(QGraphicsObject):
         self._node_id = node_id
         self.setZValue(3)
         self._title = "是" if branch == "yes" else "否"
-        self._title_color = QColor(
+        self._title_color = _theme_color(
             T.ACCENT_SUCCESS if branch == "yes" else T.ACCENT_DANGER
         )
         self.setToolTip(
@@ -542,11 +416,11 @@ class _AltBranchNode(QGraphicsObject):
     def paint(self, painter: QPainter, _option: Any, _widget: Any = None) -> None:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(-_STUB_W / 2, 0, _STUB_W, _STUB_H)
-        painter.setBrush(QBrush(QColor(13, 18, 29, 235)))
+        painter.setBrush(QBrush(QColor(palette()["panel"])))
         border = QColor(self._title_color)
         border.setAlpha(120)
         painter.setPen(QPen(border, 2, Qt.PenStyle.DashLine))
-        painter.drawRoundedRect(rect, 16, 16)
+        painter.drawRoundedRect(rect, 5, 5)
         pad = 18
         inner_w = _STUB_W - pad * 2
         painter.setFont(_font_ui(13, bold=True))
@@ -557,7 +431,7 @@ class _AltBranchNode(QGraphicsObject):
             f"未走分支：{self._title}",
         )
         painter.setFont(_font_ui(12))
-        painter.setPen(QPen(QColor(T.TEXT_SECONDARY)))
+        painter.setPen(QPen(_theme_color(T.TEXT_SECONDARY)))
         body = QRectF(-_STUB_W / 2 + pad, 42, inner_w, _STUB_H - 54)
         painter.save()
         painter.setClipRect(body)
@@ -580,44 +454,26 @@ class _TerminalNode(QGraphicsObject):
         self._outcome = str(terminal.get("outcome", ""))
         self._label = str(terminal.get("label", ""))
         self._outcome_zh = _OUTCOME_ZH.get(self._outcome, self._outcome)
-        self._color = QColor(_OUTCOME_COLOR.get(self._outcome, T.ACCENT_PRIMARY))
+        self._color = _theme_color(_OUTCOME_COLOR.get(self._outcome, T.ACCENT_PRIMARY))
         self.setToolTip(f"§{self._nid} · {self._outcome_zh}\n{self._label}")
 
     def boundingRect(self) -> QRectF:  # noqa: N802
         return QRectF(-_TERMINAL_W / 2 - 8, -8, _TERMINAL_W + 16, _TERMINAL_H + 16)
 
     def paint(self, painter: QPainter, _option: Any, _widget: Any = None) -> None:
-        global _ANIM_PHASE
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = _TERMINAL_W, _TERMINAL_H
         rect = QRectF(-w / 2, 0, w, h)
-        pulse = int(70 + 35 * (0.5 + 0.5 * math.sin(_ANIM_PHASE * 2.7)))
-        glow = QPen(QColor(self._color.red(), self._color.green(), self._color.blue(), pulse))
-        glow.setWidth(16)
-        painter.setPen(glow)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(rect.adjusted(-8, -8, 8, 8), 20, 20)
-        ring = QColor(self._color)
-        ring.setAlpha(55)
-        painter.setPen(QPen(ring, 2))
-        painter.drawEllipse(QPointF(0, h / 2), w * 0.45, h * 0.74)
-        painter.drawEllipse(QPointF(0, h / 2), w * 0.32, h * 0.52)
-
-        grad = QLinearGradient(-w / 2, 0, w / 2, 0)
-        grad.setColorAt(0, QColor("#07111f"))
-        grad.setColorAt(0.5, QColor("#1a2844"))
-        grad.setColorAt(1, QColor("#07111f"))
-        painter.setBrush(QBrush(grad))
+        painter.setBrush(QBrush(QColor(palette()["panel"])))
         painter.setPen(QPen(self._color, 3))
-        painter.drawRoundedRect(rect, 14, 14)
-        _draw_corner_brackets(painter, rect.adjusted(5, 5, -5, -5), self._color)
+        painter.drawRoundedRect(rect, 5, 5)
 
         painter.setFont(_font_ui(11, mono=True, bold=True))
-        painter.setPen(QPen(QColor(T.TEXT_MUTED)))
+        painter.setPen(QPen(_theme_color(T.TEXT_MUTED)))
         painter.drawText(
             QRectF(-w / 2, 12, w, 22),
             int(Qt.AlignmentFlag.AlignCenter),
-            f"FINAL VERDICT  //  §{self._nid}",
+            f"决策结果 · §{self._nid}",
         )
         painter.setFont(_font_ui(20, bold=True))
         painter.setPen(QPen(self._color))
@@ -627,7 +483,7 @@ class _TerminalNode(QGraphicsObject):
             self._outcome_zh.upper(),
         )
         painter.setFont(_font_ui(12))
-        painter.setPen(QPen(QColor(T.TEXT_PRIMARY)))
+        painter.setPen(QPen(_theme_color(T.TEXT_PRIMARY)))
         body = QRectF(-w / 2 + 22, 72, w - 44, 48)
         painter.save()
         painter.setClipRect(body)
@@ -651,7 +507,7 @@ class _EmptyHint(QGraphicsObject):
         return QRectF(-240, -40, 480, 80)
 
     def paint(self, painter: QPainter, _option: Any, _widget: Any = None) -> None:
-        painter.setPen(QPen(QColor(T.TEXT_MUTED)))
+        painter.setPen(QPen(_theme_color(T.TEXT_MUTED)))
         painter.setFont(_font_ui(13))
         painter.drawText(self.boundingRect(), int(Qt.AlignmentFlag.AlignCenter), self._text)
 
@@ -800,9 +656,6 @@ class DecisionFlowVizPanel(QWidget):
         self._last_trace_kw: dict[str, Any] | None = None
         self._play_timer = QTimer(self)
         self._play_timer.timeout.connect(self._on_play_tick)
-        self._fx_timer = QTimer(self)
-        self._fx_timer.timeout.connect(self._on_fx_tick)
-        self._fx_timer.start(_FX_TICK_MS)
         self._play_points: list[QPointF] = []
         self._play_index = 0
         self._play_active = False
@@ -825,7 +678,7 @@ class DecisionFlowVizPanel(QWidget):
         self._view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self._view.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self._view.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
-        self._view.setBackgroundBrush(QBrush(QColor("#05070b")))
+        self._view.setBackgroundBrush(QBrush(QColor(palette()["canvas"])))
 
         title = QLabel("决策路径可视化")
         title.setObjectName("toolbarTitle")
@@ -861,8 +714,8 @@ class DecisionFlowVizPanel(QWidget):
         self._hud_label = QLabel("")
         self._hud_label.setTextFormat(Qt.TextFormat.RichText)
         self._hud_label.setStyleSheet(
-            f"background-color: rgba(5, 13, 24, 220);"
-            f"border: 1px solid {_NEON_CYAN}; border-radius: 8px;"
+            f"background-color: {T.PANEL};"
+            f"border: 1px solid {T.BORDER}; border-radius: 4px;"
             f"padding: 8px 10px; color: {T.TEXT_PRIMARY};"
             f"font-family: Consolas, 'Microsoft YaHei UI'; font-size: 12px;"
         )
@@ -885,6 +738,19 @@ class DecisionFlowVizPanel(QWidget):
         layout.addWidget(self._play_status)
         layout.addWidget(self._view, stretch=1)
         self.clear()
+        theme_manager().changed.connect(self.apply_theme)
+
+    def apply_theme(self, _mode=None) -> None:
+        transform = self._view.transform()
+        center = self._view.mapToScene(self._view.viewport().rect().center())
+        self._view.setBackgroundBrush(QBrush(QColor(palette()["canvas"])))
+        if self._last_trace_kw is not None:
+            payload = dict(self._last_trace_kw)
+            self.set_trace(**payload)
+            self._refit_timer.stop()
+            self._view.setTransform(transform)
+            self._view.centerOn(center)
+        self._scene.update()
 
     def bind_settings(self, settings: Any) -> None:
         """Receive persisted settings (auto-play toggle)."""
@@ -925,11 +791,6 @@ class DecisionFlowVizPanel(QWidget):
         if self._settings is None:
             return False
         return bool(getattr(self._settings.general, "decision_flow_auto_play", False))
-
-    def _on_fx_tick(self) -> None:
-        global _ANIM_PHASE
-        _ANIM_PHASE = (_ANIM_PHASE + 0.06) % 1000.0
-        self._scene.update(self._scene.sceneRect())
 
     def play_path(self) -> bool:
         """Play camera animation along the current AI path."""
@@ -1054,39 +915,36 @@ class DecisionFlowVizPanel(QWidget):
             gate_text = "路径展示"
         else:
             self._legend_label.setText(self._normal_legend)
-        title = "DECISION MATRIX" if local else "AI TACTICAL DECISION MATRIX"
-        self._hud_label.setText(
-            "<span style='color:{cyan}; font-weight:700;'>{title}</span>"
+        gate_text = {"proceed": "继续", "ready": "待评估", "wait": "等待", "unknown": "未知", "short": "已短路"}.get(gate_text, gate_text)
+        self._hud_label.setText(themed_stylesheet(
+            "闸门 <span style='color:{amber};'>{gate}</span>"
             " &nbsp; <span style='color:{muted};'>|</span> &nbsp; "
-            "GATE <span style='color:{amber};'>{gate}</span>"
+            "节点 <span style='color:{cyan};'>{nodes}</span>"
             " &nbsp; <span style='color:{muted};'>|</span> &nbsp; "
-            "NODES <span style='color:{cyan};'>{nodes:02d}</span>"
+            "闸门 / 策略 <span style='color:{violet};'>{gate_count}/{decision_count}</span>"
             " &nbsp; <span style='color:{muted};'>|</span> &nbsp; "
-            "G/D <span style='color:{violet};'>{gate_count}/{decision_count}</span>"
-            " &nbsp; <span style='color:{muted};'>|</span> &nbsp; "
-            "TERMINAL <span style='color:{status};'>§{terminal_id} {outcome}</span>"
+            "结果 <span style='color:{status};'>§{terminal_id} {outcome}</span>"
             .format(
-                title=title,
                 cyan=_NEON_CYAN,
                 muted=T.TEXT_MUTED,
                 amber=_NEON_AMBER,
                 violet=_NEON_VIOLET,
                 status=status_color,
-                gate=gate_text.upper(),
+                gate=gate_text,
                 nodes=node_count,
                 gate_count=gate_count,
                 decision_count=decision_count,
                 terminal_id=terminal_id,
                 outcome=outcome_zh,
             )
-        )
+        ))
 
     def _open_fullscreen(self) -> None:
         if self._last_trace_kw is None:
             self._play_status.setText("暂无可全屏推演路径，请先完成一次分析")
             return
         dlg = QDialog(self)
-        dlg.setWindowTitle("AI Tactical Decision Matrix — Fullscreen")
+        dlg.setWindowTitle("决策路径 · 全屏推演")
         dlg.resize(1500, 950)
         layout = QVBoxLayout(dlg)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -1147,7 +1005,7 @@ class DecisionFlowVizPanel(QWidget):
         self._scene.setSceneRect(rect)
         self._fit_scene(rect)
         self._hud_label.setText(
-            f"<span style='color:#ffcf33'>⚠ 数据不足：{check_zh}</span>"
+            f"<span style='color:{palette()['accent']}'>数据不足：{check_zh}</span>"
         )
 
     def set_trace(

@@ -45,6 +45,10 @@ class SourceProfile(BaseModel):
     timeout_seconds: int = Field(default=30, ge=3, le=180)
     mcp_tool: str = ""
     mcp_arguments: dict = Field(default_factory=lambda: {"query": "{query}"})
+    mcp_catalog: dict = Field(default_factory=dict)
+    mcp_recipes: dict = Field(default_factory=dict)
+    mcp_credential_origin: str = ""
+    mcp_server_id: str = ""
     description: str = ""
 
     @field_validator("id")

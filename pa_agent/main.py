@@ -37,13 +37,13 @@ def main(argv: list[str] | None = None) -> int:
     app.setWindowIcon(QIcon(str(Path(__file__).parent / "gui" / "assets" / "pa-agent.ico")))
 
     from pa_agent.gui.theme import apply_theme
-    apply_theme(app)
 
     logger.info("PA Agent starting up")
 
     # Bootstrap all components (settings, data source, AI client, etc.)
     from pa_agent.app_context import AppContext
     ctx = AppContext.bootstrap()
+    apply_theme(app, ctx.settings.general.theme_mode)
 
     # Update logging with the real API key now that settings are loaded
     if ctx.settings is not None:

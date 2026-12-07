@@ -22,7 +22,7 @@ import uuid
 from pa_agent.ai.deepseek_client import AIReply, AIUsage, CancelledError
 from pa_agent.config.settings import AIProviderSettings
 
-BACKENDS = {"codex": "Codex", "workbuddy": "WorkBuddy", "hermes": "Hermes"}
+BACKENDS = {"codex": "Codex", "workbuddy": "WorkBuddy", "hermes": "Hermes", "dsh": "DeepSeek Harness", "trae": "TRAE CLI 2.0"}
 MAX_OUTPUT_BYTES = 16 * 1024 * 1024
 _SPAWN_LOCK = threading.Lock()
 
@@ -53,7 +53,7 @@ def discover_harness(backend: str, executable: str = "") -> Path | None:
     if executable:
         path = Path(os.path.expandvars(executable)).expanduser()
         return path.resolve() if path.is_file() else None
-    names = {"codex": ("codex",), "hermes": ("hermes",),
+    names = {"codex": ("codex",), "hermes": ("hermes",), "dsh": ("dsh",), "trae": ("traecli",),
              "workbuddy": ("codebuddy", "cbc")}[backend]
     for name in names:
         if found := shutil.which(name):
@@ -69,6 +69,12 @@ def discover_harness(backend: str, executable: str = "") -> Path | None:
     elif backend == "hermes":
         candidates += [Path(os.environ.get("HERMES_HOME", "C:/hermes")) / "bin/hermes.exe",
                        Path.home() / ".local/bin/hermes"]
+    elif backend == "dsh":
+        candidates += [Path.home() / ".local/bin/dsh.exe",
+                       Path(os.environ.get("APPDATA", Path.home() / "AppData/Roaming"))
+                       / "npm/node_modules/@deepseek-ai/dsh/lib/bin.js"]
+    elif backend == "trae":
+        candidates += [Path.home() / ".local/bin/traecli.exe", Path.home() / ".trae/bin/traecli.exe"]
     else:
         candidates.append(Path(os.environ.get("APPDATA", Path.home()/"AppData/Roaming"))
                           / "npm/node_modules/@tencent-ai/codebuddy-code/bin/codebuddy")
@@ -117,11 +123,24 @@ def _command(settings: AIProviderSettings, executable: Path) -> list[str]:
                     "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}']
         if model:
             command += ["--model", model]
+        if settings.harness_reasoning_effort != "follow":
+            command += ["--effort", settings.harness_reasoning_effort]
     elif settings.backend == "hermes":
         command += ["chat", "--query-file", "-", "--oneshot", "--quiet",
                     "--max-turns", "2", "--ignore-rules", "--source", "tool"]
         if model:
             command += ["--model", model]
+        if settings.harness_reasoning_effort != "follow":
+            command += ["--reasoning", settings.harness_reasoning_effort]
+    elif settings.backend == "dsh":
+        command += ["--profile", "headless", "--json", "--permission-mode", "read-only",
+                    "--approval-policy", "never", "-"]
+    elif settings.backend == "trae":
+        command += ["exec", "--ephemeral", "--skip-git-repo-check", "--color", "never",
+                    "--sandbox", "read-only", "--ask-for-approval", "never"]
+        if model:
+            command += ["--model", model]
+        command += ["-"]
     else:
         raise ValueError("Unsupported local harness")
     return command
@@ -246,13 +265,31 @@ def _extract_result(backend: str, output: str, *, usage_audit: dict | None = Non
         kind = event.get("type", "")
         if event.get("is_error") or kind in {"error", "turn.failed"}:
             raise RuntimeError(f"{BACKENDS[backend]} 返回失败状态；请在该 harness 中检查登录、额度和模型。")
-        if backend == "codex":
+        if backend == "dsh":
+            if kind == "status" and event.get("phase") == "step_end" and isinstance(event.get("usage"), dict):
+                raw = event["usage"]
+                usage.prompt_tokens += int(raw.get("inputTokens", 0) or 0)
+                usage.completion_tokens += int(raw.get("outputTokens", 0) or 0)
+                usage.cached_prompt_tokens += int(raw.get("cacheReadTokens", 0) or 0)
+                usage.total_tokens = usage.prompt_tokens + usage.completion_tokens
+                reported = raw.get("cacheReadTokens") is not None
+                usage.cache_usage_reported = reported if not usage_audit or not usage_audit.get("events") else bool(usage.cache_usage_reported and reported)
+                if usage_audit is not None:
+                    counters = {key: raw[key] for key in ("inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "reasoningTokens")
+                                if isinstance(raw.get(key), (int, float))}
+                    usage_audit["events"].append({"type": "step_end", "usage": counters})
+                    usage_audit["cache_usage_reported"] = usage.cache_usage_reported
+            if kind == "final":
+                if (event.get("reason") or {}).get("kind") != "completed":
+                    raise RuntimeError("DeepSeek Harness 未完成本次任务；请在 headless 配置中检查模型和凭据。")
+                content = str(event.get("text", ""))
+        elif backend == "codex":
             item = event.get("item", {})
             if kind == "item.completed" and item.get("type") == "agent_message":
                 content = str(item.get("text", ""))
         elif kind == "result" or "result" in event:
             content = str(event.get("result", ""))
-        if isinstance(event.get("usage"), dict) and (backend != "codex" or kind == "turn.completed"):
+        if backend != "dsh" and isinstance(event.get("usage"), dict) and (backend != "codex" or kind == "turn.completed"):
             raw = event["usage"]
             usage.prompt_tokens = int(raw.get("input_tokens", 0) or 0)
             usage.cached_prompt_tokens = int(raw.get("cached_input_tokens", 0) or 0)
@@ -307,6 +344,9 @@ class LocalHarnessClient:
                     tier = "priority" if settings.codex_speed == "fast" else "default"
                     metadata["service_tier"] = tier
                     metadata["generation_config"]["service_tier"] = tier
+                if settings.harness_reasoning_effort != "follow":
+                    metadata["reasoning_effort"] = settings.harness_reasoning_effort
+                    metadata["generation_config"]["model_reasoning_effort"] = settings.harness_reasoning_effort
             except Exception:
                 metadata = {"backend": "codex", "model": settings.harness_model or None,
                             "resolved": False}
@@ -346,12 +386,18 @@ class LocalHarnessClient:
     def _run(self, messages: list[dict], on_content: Callable | None,
              cancel_token: Any, timeout_s: float) -> AIReply:
         settings = self._settings.model_copy(deep=True)
+        from pa_agent.ai.provider_catalog import check_input_budget
+        check_input_budget(settings, messages)
         if cancel_token is not None and cancel_token.is_set():
             raise CancelledError("本地分析已取消")
         executable = discover_harness(settings.backend, settings.harness_executable)
         if executable is None:
             raise RuntimeError(f"未找到 {BACKENDS[settings.backend]} CLI。请先安装并登录，或在模型设置中指定实际入口。")
         metadata = self._resolve_identity(settings, executable)
+        supported_efforts = metadata.get("supported_reasoning_efforts", [])
+        if (settings.backend == "codex" and settings.harness_reasoning_effort != "follow"
+                and supported_efforts and settings.harness_reasoning_effort not in supported_efforts):
+            raise ValueError("当前 Codex 模型支持的推理深度为 " + " / ".join(supported_efforts) + "，请调整 AI 设置。")
         if (settings.backend == "codex" and settings.codex_speed == "fast"
                 and metadata.get("resolved") and "priority" not in metadata.get("service_tiers", [])):
             raise ValueError("当前 Codex 模型没有提供 Fast 速度，请选择标准或跟随 Codex。")
@@ -387,6 +433,11 @@ class LocalHarnessClient:
             prompt_path.write_text(_prompt(messages), encoding="utf-8")
             output_path, error_path = root / "stdout.txt", root / "stderr.txt"
             command = _command(settings, executable)
+            result_path = root / "final-answer.txt"
+            if settings.backend == "trae":
+                command = command[:-1] + ["--output-last-message", str(result_path), "-"]
+            if settings.backend == "codex" and settings.harness_reasoning_effort != "follow":
+                command = command[:-1] + ["-c", "model_reasoning_effort=" + json.dumps(settings.harness_reasoning_effort), "-"]
             if settings.backend == "codex" and settings.codex_speed != "follow":
                 tier = "priority" if settings.codex_speed == "fast" else "default"
                 command = command[:-1] + ["-c", "service_tier=" + json.dumps(tier), "-"]
@@ -444,8 +495,16 @@ class LocalHarnessClient:
                 if "authentication required" in error.lower() or "please login" in error.lower():
                     raise RuntimeError(f"{BACKENDS[settings.backend]} CLI 尚未登录；请先在该 CLI 完成浏览器登录。桌面登录可能不与 CLI 共用。")
             usage_audit = {}
-            content, usage = _extract_result(settings.backend,
-                output_path.read_text(encoding="utf-8-sig", errors="replace"), usage_audit=usage_audit)
+            if settings.backend == "trae":
+                if not result_path.is_file():
+                    raise RuntimeError("TRAE CLI 未生成最终答复，请核对 CLI 2.0 版本与登录状态。")
+                if result_path.stat().st_size > MAX_OUTPUT_BYTES:
+                    raise RuntimeError("TRAE CLI 最终答复超过大小上限。")
+                content = result_path.read_text(encoding="utf-8-sig", errors="replace").strip()
+                usage = AIUsage(cache_usage_reported=False)
+            else:
+                content, usage = _extract_result(settings.backend,
+                    output_path.read_text(encoding="utf-8-sig", errors="replace"), usage_audit=usage_audit)
         if not content:
             raise RuntimeError("本地 harness 返回了空答案。")
         # Some CLIs expose only the final answer. Emit bounded chunks without

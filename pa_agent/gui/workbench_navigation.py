@@ -4,21 +4,28 @@ from __future__ import annotations
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
-from pa_agent.gui.theme.tokens import MUTED, PANEL
+
+from pa_agent.gui.theme import palette, theme_manager
 
 
 def navigation_icon(kind: str) -> QIcon:
     """Small authored geometric icons with one stroke grammar, no font glyphs."""
     icon = QIcon()
+    colors = palette()
     for scale in (1, 2):
         pixmap = QPixmap(20 * scale, 20 * scale)
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
         painter.scale(scale, scale)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(MUTED), 1.5, Qt.PenStyle.SolidLine,
+        painter.setPen(QPen(QColor(colors['muted']), 1.5, Qt.PenStyle.SolidLine,
                             Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        if kind == 'chart':
+        if kind == 'home':
+            path = QPainterPath(QPointF(2, 9))
+            for x, y in ((10, 2), (18, 9), (16, 9), (16, 17), (12, 17), (12, 12), (8, 12), (8, 17), (4, 17), (4, 9)):
+                path.lineTo(x, y)
+            painter.drawPath(path)
+        elif kind == 'chart':
             for x, top, bottom in ((5, 4, 13), (10, 7, 17), (15, 2, 11)):
                 painter.drawLine(QPointF(x, top), QPointF(x, bottom))
                 painter.drawRect(QRectF(x-1.8, top+2, 3.6, max(2, bottom-top-4)))
@@ -45,6 +52,13 @@ def navigation_icon(kind: str) -> QIcon:
             painter.drawEllipse(QRectF(3, 3, 14, 14))
             painter.drawLine(QPointF(10, 6), QPointF(10, 10))
             painter.drawLine(QPointF(10, 10), QPointF(13, 12))
+        elif kind == 'help':
+            painter.drawEllipse(QRectF(3, 3, 14, 14))
+            path = QPainterPath(QPointF(7, 7))
+            path.cubicTo(7, 4, 14, 5, 12, 9)
+            path.lineTo(10, 11)
+            painter.drawPath(path)
+            painter.drawPoint(QPointF(10, 14))
         elif kind == 'source':
             painter.drawEllipse(QRectF(3, 3, 14, 5))
             painter.drawLine(QPointF(3, 5.5), QPointF(3, 15))
@@ -61,7 +75,7 @@ def navigation_icon(kind: str) -> QIcon:
         else:
             for x, y in ((5, 7), (10, 13), (15, 9)):
                 painter.drawLine(QPointF(x, 3), QPointF(x, 17))
-                painter.setBrush(QColor(PANEL))
+                painter.setBrush(QColor(colors['panel']))
                 painter.drawEllipse(QPointF(x, y), 2, 2)
         painter.end()
         pixmap.setDevicePixelRatio(scale)
@@ -83,7 +97,7 @@ class WorkbenchNavigation(QWidget):
         layout.addSpacing(18)
         self.buttons = {}
         for index, (key, text, callback) in enumerate(actions):
-            if index == 5:
+            if index == 4:
                 layout.addStretch(1)
             button = QPushButton(navigation_icon(key), text)
             button.setObjectName('navigationButton')
@@ -92,7 +106,18 @@ class WorkbenchNavigation(QWidget):
             button.setAccessibleName(text)
             button.setToolTip(text)
             button.clicked.connect(callback)
-            if key == 'chart':
-                button.setProperty('current', True)
             layout.addWidget(button)
             self.buttons[key] = button
+        theme_manager().changed.connect(self._refresh_icons)
+
+    def set_current(self, key):
+        for name, button in self.buttons.items():
+            button.setProperty('current', name == key)
+            button.style().unpolish(button)
+            button.style().polish(button)
+        if key in self.buttons:
+            self.buttons[key].setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def _refresh_icons(self, *_):
+        for name, button in self.buttons.items():
+            button.setIcon(navigation_icon(name))

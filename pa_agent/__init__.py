@@ -1,3 +1,3 @@
 """PA Agent — AI K-line analysis decision aid package."""
 
-__version__ = "1.69.2"
+__version__ = "1.70.0"
