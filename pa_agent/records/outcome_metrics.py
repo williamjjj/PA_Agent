@@ -15,30 +15,74 @@ from types import SimpleNamespace
 from pa_agent.data.markets import bar_end_ms as _bar_end_ms
 
 NEXT_BAR_DEFINITION = "next-candle-body-atr15-v1"
+TIMING_POLICY_VERSION = "before-target-close-v2"
+_CALENDAR_TIMEFRAMES = {"1d", "3d", "1w", "1M"}
+_CONTINUOUS_EXCHANGES = {"BINANCE", "COINBASE", "KRAKEN", "OKX", "BYBIT", "BITGET",
+                         "BITSTAMP", "KUCOIN", "GATEIO", "MEXC"}
 
 
-def forecast_timing(anchor_ts, timeframe, completed_at_ms, *, target_bar_ts=None):
-    """Separate estimated clock lateness from a verified next trading candle.
+def _requires_session_close(timeframe, identity=None):
+    if timeframe not in _CALENDAR_TIMEFRAMES:
+        return False
+    market = identity or {}
+    if market.get("market_kind") == "continuous_spot":
+        return False
+    venue = str(market.get("exchange") or "").upper()
+    symbol = str(market.get("symbol") or "")
+    if not venue and ":" in symbol:
+        venue = symbol.split(":", 1)[0].upper()
+    source = str(market.get("source") or "").upper()
+    # An unknown/custom source is not evidence of a 24-hour trading session.
+    return venue not in _CONTINUOUS_EXCHANGES and source not in _CONTINUOUS_EXCHANGES
 
-    A weekend or session gap can move the next actual candle. Its timestamp,
-    rather than the nominal interval alone, determines scoring eligibility.
+
+def forecast_timing(anchor_ts, timeframe, completed_at_ms, *, target_bar_ts=None,
+                    target_close_ms=None, identity=None):
+    """Measure publication time against the actual target candle's close.
+
+    A supplied close must come from authoritative provider/session metadata.
+    Fixed intraday intervals use the observed target open plus the timeframe.
+    Missing targets retain an explicitly estimated clock, never an expiry verdict.
     """
+    policy = {"timing_policy_version": TIMING_POLICY_VERSION}
     if not completed_at_ms:
-        return {"status": "completion_unknown"}
+        return {"status": "completion_unknown", **policy}
+    session_close_required = _requires_session_close(timeframe, identity)
     if target_bar_ts is not None:
-        late_by = int(completed_at_ms) - int(target_bar_ts)
-        return {"status": "late" if late_by > 0 else "on_time",
-                "target_bar_ts": int(target_bar_ts), "late_by_ms": max(0, late_by)}
+        target = int(target_bar_ts)
+        if target_close_ms is not None:
+            close = _price(target_close_ms)
+            close_source = "provider"
+            if close is None or close <= target:
+                return {"status": "session_detail_required", "target_bar_ts": target, **policy}
+            close = int(close)
+        elif session_close_required:
+            return {"status": "session_detail_required", "target_bar_ts": target,
+                    "close_status": "session_detail_required", **policy}
+        else:
+            close = _bar_end_ms(SimpleNamespace(ts_open=target), timeframe)
+            close_source = "observed_open_plus_timeframe"
+        remaining = close - int(completed_at_ms)
+        return {"status": "on_time" if remaining > 0 else "late",
+                "target_bar_ts": target, "target_close_ms": close,
+                "remaining_ms": max(0, remaining), "late_by_ms": max(0, -remaining),
+                "close_source": close_source, **policy}
+    if session_close_required:
+        return {"status": "awaiting_target", "close_status": "session_detail_required",
+                "scheduled_close_ms": None, "scheduled_remaining_ms": None, **policy}
     scheduled = _bar_end_ms(SimpleNamespace(ts_open=int(anchor_ts)), timeframe)
+    scheduled_close = _bar_end_ms(SimpleNamespace(ts_open=scheduled), timeframe)
+    remaining = scheduled_close - int(completed_at_ms)
     return {"status": "awaiting_target", "scheduled_open_ms": scheduled,
-            "scheduled_lag_ms": max(0, int(completed_at_ms) - scheduled)}
+            "scheduled_close_ms": scheduled_close, "scheduled_remaining_ms": remaining,
+            "scheduled_lag_ms": max(0, -remaining), **policy}
 
 
 def prediction_definition(frame):
     atr = _price(frame.indicators.atr14[0]) if frame.indicators.atr14 else None
     return {"definition_version": NEXT_BAR_DEFINITION, "frozen_atr14": atr,
             "neutral_band_atr": 0.15, "neutral_band_price": atr * 0.15 if atr else None,
-            "basis": "target_candle_close_minus_open"}
+            "basis": "target_candle_close_minus_open", "timing_policy_version": TIMING_POLICY_VERSION}
 
 def _direction(value):
     return {"bullish": 1, "up": 1, "看涨": 1, "上涨": 1, "做多": 1,
@@ -95,8 +139,9 @@ def freeze_prediction(record, frame, identity, *, completed_at_ms, definition_kn
         "elapsed_seconds": max(0, completed_at_ms - record.meta.timestamp_local_ms) / 1000,
         "anchor_ts": int(max(b.ts_open for b in frame.bars if b.closed)),
         "next_bar": {"status": next_status, "expected_direction": expected, **definition,
+                     "timing_policy_version": TIMING_POLICY_VERSION,
                      "timing": forecast_timing(max(b.ts_open for b in frame.bars if b.closed),
-                                               frame.timeframe, completed_at_ms)},
+                                               frame.timeframe, completed_at_ms, identity=identity)},
         "order": {"status": order_status, "order_type": order_type,
                   "direction": direction, "entry_price": _price(decision.get("entry_price")),
                   "stop_loss_price": _price(decision.get("stop_loss_price")),
@@ -181,19 +226,16 @@ def _order_outcome(order, bars, *, completed_at_ms, cutoff_ms, timeframe):
     return result
 
 
-def evaluate_prediction(prediction, frame, *, as_of_ms):
+def evaluate_prediction(prediction, frame, *, as_of_ms, target_close_ms=None):
     """Evaluate against closed bars already observable at the supplied cutoff."""
     result = {**prediction, "next_bar": dict(prediction["next_bar"]),
               "order": dict(prediction["order"])}
     cutoff = min(int(as_of_ms), int(frame.snapshot_ts_local_ms))
     completed = prediction["completed_at_ms"]
-    if cutoff <= completed:
+    if cutoff < completed:
         return result
     identity = prediction["identity"]
-    from pa_agent.data.markets import infer_market
-    session_daily = (frame.timeframe in {"1d", "3d", "1w", "1M"}
-                     and infer_market(identity["source"], frame.symbol,
-                                      identity["exchange"]) != "continuous_spot")
+    session_daily = _requires_session_close(frame.timeframe, identity)
     bars = sorted((bar for bar in frame.bars if bar.closed and bar.ts_open < cutoff
                    and (session_daily or _bar_end_ms(bar, frame.timeframe) <= cutoff)),
                   key=lambda bar: bar.ts_open)
@@ -201,6 +243,14 @@ def evaluate_prediction(prediction, frame, *, as_of_ms):
     if result["next_bar"]["status"] == "pending" and following:
         next_bar = result["next_bar"]
         target = following[0]
+        timing = forecast_timing(prediction["anchor_ts"], frame.timeframe, completed,
+                                 target_bar_ts=target.ts_open, target_close_ms=target_close_ms,
+                                 identity=identity)
+        next_bar["timing"] = timing
+        next_bar["timing_policy_version"] = TIMING_POLICY_VERSION
+        known_close = timing.get("target_close_ms")
+        if known_close is not None and known_close > cutoff:
+            return result
         movement = target.close - target.open
         band = _price(next_bar.get("neutral_band_price"))
         actual = None
@@ -208,14 +258,15 @@ def evaluate_prediction(prediction, frame, *, as_of_ms):
             in_neutral_band = abs(movement) <= band or math.isclose(abs(movement), band, rel_tol=1e-10, abs_tol=1e-12)
             actual = 0 if in_neutral_band else (1 if movement > 0 else -1)
         next_bar.update(target_bar_ts=int(target.ts_open), actual_direction=actual,
-                        timing=forecast_timing(prediction["anchor_ts"], frame.timeframe,
-                                               completed, target_bar_ts=target.ts_open),
+                        target_close_ms=known_close,
                         observed_open=target.open, observed_close=target.close)
         if not any(bar.ts_open == prediction["anchor_ts"] for bar in bars):
             next_bar["status"] = "history_gap"
-        elif completed > target.ts_open:
+        elif timing["status"] == "session_detail_required":
+            next_bar["status"] = "session_detail_required"
+        elif timing["status"] == "late":
             next_bar.update(status="expired", target_bar_ts=int(target.ts_open),
-                            late_by_ms=completed - int(target.ts_open))
+                            late_by_ms=timing["late_by_ms"])
         elif next_bar.get("definition_version") != NEXT_BAR_DEFINITION:
             next_bar["status"] = "definition_unknown"
         elif band is None:
@@ -225,7 +276,7 @@ def evaluate_prediction(prediction, frame, *, as_of_ms):
                             actual_direction=actual,
                             correct=actual == next_bar["expected_direction"],
                             evaluated_at_ms=cutoff)
-    if result["order"]["status"] == "pending":
+    if result["order"]["status"] == "pending" and cutoff > completed:
         # Session daily OHLC lacks an authoritative session close timestamp.
         # Exact holding durations and partial-session fills need finer data.
         if session_daily:
@@ -274,7 +325,7 @@ def outcome_report(rows):
             "by_identity": [{"identity": dict(key), **_aggregate(group)}
                             for key, group in groups.items()],
             "methodology": "Next candle: close minus open, neutral within frozen ATR14 * 0.15; "
-                           "issued before target open; versioned product scoring definition. "
+                           "issued strictly before actual target close; remaining time frozen at publication. "
                            "Orders: post-issue OHLC until next submission; TP1; "
                            "one unit; no fees/slippage; ambiguous paths excluded.",
             "latest": latest, "records": rows[-100:]}
@@ -372,6 +423,8 @@ def build_history_metrics(records_dir: Path, *, limit=200, cancel_token=None):
             if missing:
                 if not completed:
                     payload["completed_at_ms"] = None
+                    payload["next_bar"]["timing"] = forecast_timing(
+                        payload["anchor_ts"], meta["timeframe"], None, identity=saved["identity"])
                 payload["elapsed_seconds"] = None if not completed else payload["elapsed_seconds"]
                 for name in ("next_bar", "order"):
                     if payload[name]["status"] == "pending":

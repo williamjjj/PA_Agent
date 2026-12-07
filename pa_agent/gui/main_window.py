@@ -3287,6 +3287,8 @@ class MainWindow(TerminalWorkspace, QMainWindow):
             if analysis_frame is not None and analysis_frame.bars:
                 chart_decision["chart_anchor_ts"] = analysis_frame.bars[0].ts_open
             chart_decision["chart_issued_at_ms"] = getattr(getattr(record, "meta", None), "completed_at_ms", None) or 0
+            from pa_agent.records.analysis_history import record_market_identity
+            chart_decision["chart_market_identity"] = record_market_identity(record) if record else None
             self._chart_widget.set_decision(chart_decision)
             stance = None
             if self._ctx.settings is not None:

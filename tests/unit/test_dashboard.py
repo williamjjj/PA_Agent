@@ -46,14 +46,25 @@ def test_expired_next_bar_predictions_do_not_borrow_other_stream_accuracy(qtbot,
     assert widget.table.rowCount() == 2
 
 
-def test_pending_outcome_discloses_estimated_lateness_without_expiring_it(qtbot, monkeypatch):
+def test_pending_outcome_discloses_estimated_time_to_close(qtbot, monkeypatch):
     row = _row(200, status="pending")
-    row["next_bar"]["timing"] = {"status": "awaiting_target", "scheduled_lag_ms": 217_190}
+    row["next_bar"]["timing"] = {"status": "awaiting_target", "scheduled_remaining_ms": 82_810}
     widget = _dashboard(qtbot, monkeypatch, [row])
-    assert "晚于预计开盘 3 分 37 秒" in widget.detail_text.text()
+    assert "发布时距预计收盘 1 分 23 秒" in widget.detail_text.text()
     assert "待后续行情核验目标 K 线，暂不计评分" in widget.detail_text.text()
     assert "已过期" not in widget.detail_text.text()
     assert "可评分 0" in widget.metrics["next"][1].text()
+
+
+def test_actual_target_remaining_time_does_not_hide_missing_historical_definition(qtbot, monkeypatch):
+    row = _row(200, status="definition_unknown")
+    row["next_bar"]["timing"] = {"status": "on_time", "remaining_ms": 82_810}
+    widget = _dashboard(qtbot, monkeypatch, [row])
+    assert "发布时距目标 K 线收盘 1 分 23 秒" in widget.detail_text.text()
+    assert "缺少发布时的预测定义" in widget.detail_text.text()
+    assert "不计入准确率" in widget.detail_text.text()
+    assert "可评分 0" in widget.metrics["next"][1].text()
+    assert "口径缺失 1" in widget.metrics["next"][1].text()
 
 
 def test_history_type_filter_and_double_click_keep_original_record_path(qtbot, monkeypatch):

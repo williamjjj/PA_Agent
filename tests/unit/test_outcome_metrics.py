@@ -2,8 +2,16 @@ import json
 from dataclasses import asdict, replace
 from types import SimpleNamespace
 
+import pytest
+
 from pa_agent.data.base import IndicatorBundle, KlineBar, KlineFrame
-from pa_agent.records.outcome_metrics import evaluate_prediction, freeze_prediction, outcome_report
+from pa_agent.records.outcome_metrics import (
+    TIMING_POLICY_VERSION,
+    evaluate_prediction,
+    forecast_timing,
+    freeze_prediction,
+    outcome_report,
+)
 from pa_agent.records.rolling_review import ReviewStore
 
 START = 1_700_000_000_000
@@ -38,7 +46,7 @@ def test_next_candle_maturity_and_late_report_exclusion():
     later = frame(bar(0), bar(1))
     valid = evaluate_prediction(issued(), later, as_of_ms=later.snapshot_ts_local_ms)
     assert valid["next_bar"]["status"] == "scored" and valid["next_bar"]["correct"]
-    late = evaluate_prediction(issued(completed=START + STEP + 1), later,
+    late = evaluate_prediction(issued(completed=START + STEP * 2), later,
                                as_of_ms=later.snapshot_ts_local_ms)
     assert late["next_bar"]["status"] == "expired"
     report = outcome_report([valid, late, issued(unpredictable=True)])
@@ -50,16 +58,91 @@ def test_next_candle_maturity_and_late_report_exclusion():
 def test_missing_target_bar_keeps_clock_delay_separate_from_expiry():
     pending = issued(completed=START + STEP + 1000)
     assert pending["next_bar"]["status"] == "pending"
-    assert pending["next_bar"]["timing"] == {
-        "status": "awaiting_target", "scheduled_open_ms": START + STEP,
-        "scheduled_lag_ms": 1000,
-    }
+    timing = pending["next_bar"]["timing"]
+    assert timing["status"] == "awaiting_target"
+    assert timing["scheduled_open_ms"] == START + STEP
+    assert timing["scheduled_close_ms"] == START + 2 * STEP
+    assert timing["scheduled_remaining_ms"] == STEP - 1000
+    assert timing["scheduled_lag_ms"] == 0
+    assert timing["timing_policy_version"] == TIMING_POLICY_VERSION
     # The next trading candle can follow a session break; nominal lateness alone
     # must not exclude an otherwise timely report from the accuracy denominator.
     later = frame(bar(0), bar(10))
     scored = evaluate_prediction(pending, later, as_of_ms=later.snapshot_ts_local_ms)
     assert scored["next_bar"]["status"] == "scored"
     assert scored["next_bar"]["timing"]["status"] == "on_time"
+
+
+@pytest.mark.parametrize("offset,status,remaining,late", [
+    (1, "on_time", STEP - 1, 0),
+    (STEP - 1, "on_time", 1, 0),
+    (STEP, "late", 0, 0),
+    (STEP + 1, "late", 0, 1),
+])
+def test_actual_target_close_is_strict_publication_deadline(offset, status, remaining, late):
+    completed = START + STEP + offset
+    timing = forecast_timing(START, "5m", completed, target_bar_ts=START + STEP, identity=IDENTITY)
+    assert timing["target_close_ms"] == START + 2 * STEP
+    assert (timing["status"], timing["remaining_ms"], timing["late_by_ms"]) == (status, remaining, late)
+    later = frame(bar(0), bar(1), cutoff=max(completed, START + 2 * STEP))
+    result = evaluate_prediction(issued(completed=completed), later, as_of_ms=later.snapshot_ts_local_ms)
+    assert result["next_bar"]["status"] == ("scored" if status == "on_time" else "expired")
+
+
+def test_expected_close_passed_without_real_target_still_awaits_market_data():
+    timing = forecast_timing(START, "5m", START + 3 * STEP)
+    assert timing["status"] == "awaiting_target"
+    assert timing["scheduled_remaining_ms"] == -STEP
+    assert "target_close_ms" not in timing
+    following = forecast_timing(START, "5m", START + 3 * STEP, target_bar_ts=START + 20 * STEP)
+    assert following["status"] == "on_time"
+    assert following["remaining_ms"] == 18 * STEP
+
+
+@pytest.mark.parametrize("identity", [
+    {**IDENTITY, "timeframe": "1d"},
+    {"symbol": "600519.SH", "source": "custom:mx:market", "exchange": ""},
+    {"symbol": "000001.SZ", "source": "custom:mx:market", "exchange": ""},
+    {"symbol": "00700.HK", "source": "custom:mx:market", "exchange": ""},
+    {"symbol": "RB", "source": "eastmoney_futures", "exchange": "SHFE"},
+])
+def test_session_daily_deadline_needs_authoritative_close(identity):
+    target = START + 86_400_000
+    unknown = forecast_timing(START, "1d", target + STEP, identity=identity)
+    assert unknown["status"] == "awaiting_target"
+    assert unknown["close_status"] == "session_detail_required"
+    assert unknown["scheduled_close_ms"] is None and unknown["scheduled_remaining_ms"] is None
+    actual = forecast_timing(START, "1d", target + STEP, target_bar_ts=target, identity=identity)
+    assert actual["status"] == "session_detail_required" and "target_close_ms" not in actual
+    close = target + 6 * 3_600_000
+    provided = forecast_timing(START, "1d", close - 1, target_bar_ts=target,
+                               target_close_ms=close, identity=identity)
+    assert provided["status"] == "on_time" and provided["remaining_ms"] == 1
+    assert provided["close_source"] == "provider"
+
+
+def test_explicit_continuous_market_daily_interval_can_be_used():
+    target = START + 86_400_000
+    timing = forecast_timing(START, "1d", target + STEP, target_bar_ts=target,
+                             identity={"source": "tradingview", "symbol": "BTCUSDT", "exchange": "BINANCE"})
+    assert timing["status"] == "on_time"
+    assert timing["target_close_ms"] == target + 86_400_000
+
+
+def test_daily_score_waits_for_verified_session_end_and_order_keeps_own_boundary():
+    target = START + 86_400_000
+    close = target + 6 * 3_600_000
+    prediction = issued(completed=close - 1000)
+    prediction["identity"] = {**IDENTITY, "timeframe": "1d"}
+    later = replace(frame(bar(0), replace(bar(1), ts_open=target), cutoff=close), timeframe="1d")
+    unknown = evaluate_prediction(prediction, later, as_of_ms=close)
+    assert unknown["next_bar"]["status"] == "session_detail_required"
+    scored = evaluate_prediction(prediction, later, as_of_ms=close, target_close_ms=close)
+    assert scored["next_bar"]["status"] == "scored"
+    premature = evaluate_prediction(prediction, replace(later, snapshot_ts_local_ms=close - 1),
+                                     as_of_ms=close - 1, target_close_ms=close)
+    assert premature["next_bar"]["status"] == "pending"
+    assert "observed_close" not in premature["next_bar"]
 
 
 def test_unclosed_or_future_bar_never_scores():
@@ -164,6 +247,8 @@ def test_history_missing_completion_never_invents_completion_time(tmp_path):
     report = build_history_metrics(tmp_path)
     row = report["latest"][0]
     assert row["completed_at_ms"] is None and row["elapsed_seconds"] is None
+    assert row["next_bar"]["timing"]["status"] == "completion_unknown"
+    assert "scheduled_close_ms" not in row["next_bar"]["timing"]
     assert row["next_bar"]["status"] == "completion_unknown"
     assert report["next_bar"]["denominator"] == 0
 

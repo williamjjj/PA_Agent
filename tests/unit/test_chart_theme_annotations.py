@@ -98,14 +98,27 @@ def test_forecast_no_order_and_order_advice_keep_original_anchor(qtbot):
     pane.chart.set_decision({"order_type": "不下单", "next_bar_prediction": {"direction": "bullish"},
                              "chart_anchor_ts": anchor, "chart_issued_at_ms": anchor + 301_000})
     labels = [item for item in pane.chart._direction_items if isinstance(item, pg.TextItem)]
-    assert any("下根看涨" in label.toPlainText() and "晚于预计开盘" in label.toPlainText()
+    assert any("下根看涨" in label.toPlainText() and "距预计收盘 4分59秒" in label.toPlainText()
                and "待行情核验" in label.toPlainText() and "已过期" not in label.toPlainText()
                and "不下单 · 未执行" in label.toPlainText() for label in labels)
     assert not pane.chart._overlay._items
+    pane.chart.set_decision({"order_type": "不下单", "next_bar_prediction": {"direction": "bullish"},
+                             "chart_anchor_ts": anchor, "chart_issued_at_ms": anchor + 601_000})
+    assert any(isinstance(item, pg.TextItem) and "超出预计收盘 0分01秒" in item.toPlainText()
+               and "待行情核验" in item.toPlainText() and "已过期" not in item.toPlainText()
+               for item in pane.chart._direction_items)
+    pane.chart.set_decision({"order_type": "不下单", "next_bar_prediction": {"direction": "bullish"},
+                             "chart_anchor_ts": anchor, "chart_issued_at_ms": anchor + 301_000})
     new_bar = replace(frame.bars[0], ts_open=anchor + 300_000)
     next_frame = take_snapshot_from_bars([new_bar, *frame.bars], 201, frame.symbol, frame.timeframe)
     pane.chart.set_frame_now(next_frame)
     assert all(item.pos().x() == 199 for item in pane.chart._direction_items)
+    assert any(isinstance(item, pg.TextItem) and "距目标收盘 4分59秒" in item.toPlainText()
+               for item in pane.chart._direction_items)
+    assert not any(isinstance(item, pg.TextItem) and "已过期" in item.toPlainText()
+                   for item in pane.chart._direction_items)
+    pane.chart.set_decision({"order_type": "不下单", "next_bar_prediction": {"direction": "bullish"},
+                             "chart_anchor_ts": anchor, "chart_issued_at_ms": anchor + 601_000})
     assert any(isinstance(item, pg.TextItem) and "已过期" in item.toPlainText()
                for item in pane.chart._direction_items)
     # A session gap moves the actual next candle; estimated clock lateness alone

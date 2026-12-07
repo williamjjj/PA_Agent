@@ -847,22 +847,31 @@ class ChartWidget(pg.PlotWidget):
             text = "暂不预测" if prediction.get("unpredictable") or direction_value is None else {
                 1: f"{forecast_kind}看涨", -1: f"{forecast_kind}看跌", 0: f"{forecast_kind}震荡"}[direction_value]
             status = str(decision.get("chart_prediction_status") or "")
+            timing = {}
             if forecast_kind == "下根" and not status and issued_ms:
                 from pa_agent.records.outcome_metrics import forecast_timing
                 target_ts = min((item.ts_open for item in frame.bars
                                  if item.ts_open > anchor_ts), default=None)
                 timing = forecast_timing(anchor_ts, frame.timeframe, issued_ms,
-                                         target_bar_ts=target_ts)
-                if timing["status"] == "late":
-                    status = "late"
-                elif timing.get("scheduled_lag_ms", 0) > 0:
-                    status = "awaiting_target"
+                                         target_bar_ts=target_ts,
+                                         identity=decision.get("chart_market_identity"))
+                status = timing["status"]
             if status in {"late", "expired", "late_for_target", "expired_next_bar"}:
-                text += " · 迟到/已过期"
+                text += " · 已过期（目标已收盘）"
             if issued:
                 text += " · " + issued[-8:]
-            if status == "awaiting_target":
-                text += "\n晚于预计开盘 · 待行情核验"
+            remaining_ms = timing.get("remaining_ms") if status == "on_time" else timing.get("scheduled_remaining_ms")
+            if status in {"on_time", "awaiting_target"} and remaining_ms is not None:
+                minutes, seconds = divmod(math.ceil(abs(remaining_ms) / 1000), 60)
+                duration = f"{minutes}分{seconds:02d}秒"
+                if status == "on_time":
+                    text += f"\n发布时距目标收盘 {duration}"
+                elif remaining_ms > 0:
+                    text += f"\n发布时距预计收盘 {duration} · 待行情核验"
+                else:
+                    text += f"\n发布时超出预计收盘 {duration} · 待行情核验"
+            elif status == "session_detail_required" or timing.get("close_status") == "session_detail_required":
+                text += "\n待交易时段资料核验收盘"
             if no_order:
                 text += "\n不下单 · 未执行"
             color = colors["up" if direction_value == 1 else "down" if direction_value == -1 else "muted"]

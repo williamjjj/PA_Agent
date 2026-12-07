@@ -47,9 +47,9 @@ STATUS_LABELS = {
 }
 DIRECTION_LABELS = {1: "看涨", -1: "看跌", 0: "震荡"}
 NEXT_DEFINITION = (
-    "分子为方向命中的合格预测，分母仅含按时发布且已取得目标 K 线的可评分预测。"
+    "分子为方向命中的合格预测，分母仅含目标 K 线收盘前发布、预测定义已记录且已取得目标 K 线的可评分预测。"
     "比较目标 K 线收盘价与开盘价，震荡带为发布时冻结的 ATR14 × 0.15。"
-    "预测完成晚于目标 K 线开盘时记为过期；弃权、待判定和资料不足均单列。"
+    "预测在目标 K 线收盘时或之后完成记为过期；弃权、待判定和历史口径缺失均单列。"
 )
 ORDER_DEFINITION = (
     "分子为毛盈亏大于零的已结束模拟订单，分母仅含明确触发止盈或止损的模拟订单。"
@@ -428,6 +428,9 @@ class DashboardWidget(QWidget):
         order_counts = orders.get("counts", {})
         self.metrics["next"][1].setText(self.metrics["next"][1].text() + "\n"
             f"过期 {next_counts.get('expired', 0)} · 待判定 {next_counts.get('pending', 0)} · 弃权 {next_counts.get('abstained', 0)}")
+        if next_counts.get("definition_unknown", 0):
+            self.metrics["next"][1].setText(self.metrics["next"][1].text()
+                + f" · 口径缺失 {next_counts['definition_unknown']}")
         self.metrics["order"][1].setText(self.metrics["order"][1].text() + "\n"
             f"不下单 {order_counts.get('no_order', 0)} · 未成交 {order_counts.get('unfilled', 0)} · 路径不明 {order_counts.get('ambiguous_intrabar', 0)}")
         gross = orders.get("mean_gross_return")
@@ -540,8 +543,12 @@ class DashboardWidget(QWidget):
         expected = DIRECTION_LABELS.get(forecast.get("expected_direction"), "未给出方向")
         actual = DIRECTION_LABELS.get(forecast.get("actual_direction"), "尚无可评分方向")
         lines = [f"下根预测：{expected} · {_status_text(forecast)}；实际：{actual}。"]
+        timing = forecast.get("timing") or {}
+        if timing.get("status") == "on_time":
+            lines.append(f"发布时距目标 K 线收盘 {_elapsed(timing.get('remaining_ms', 0) / 1000)}。")
         if forecast.get("status") == "expired":
-            lines.append(f"分析完成比目标 K 线开盘晚 {_elapsed(forecast.get('late_by_ms', 0) / 1000)}，已从准确率分母排除。")
+            late_by = timing.get("late_by_ms", forecast.get("late_by_ms", 0))
+            lines.append(f"分析完成时目标 K 线已收盘 {_elapsed(late_by / 1000)}，已从准确率分母排除。")
         if forecast.get("observed_open") is not None:
             lines.append(f"目标 K 线：开盘 {forecast['observed_open']:g} → 收盘 {forecast['observed_close']:g}。")
         lines.append(f"订单情景：{_status_text(order)}。")
@@ -554,14 +561,19 @@ class DashboardWidget(QWidget):
             lines.append(f"模拟持有时长：{_elapsed(order.get('duration_min_ms', 0) / 1000)}"
                          f"至 {_elapsed(order['duration_max_ms'] / 1000)}（K 线粒度区间）。")
         if forecast.get("status") == "pending":
-            timing = forecast.get("timing") or {}
-            lag = timing.get("scheduled_lag_ms", 0)
-            if lag > 0:
-                lines.append(f"晚于预计开盘 {_elapsed(lag / 1000)}；待后续行情核验目标 K 线，暂不计评分。")
+            remaining = timing.get("scheduled_remaining_ms")
+            if timing.get("close_status") == "session_detail_required":
+                lines.append("待交易时段资料核验目标 K 线实际收盘时间，暂不计评分。")
+            elif remaining is not None and remaining > 0:
+                lines.append(f"发布时距预计收盘 {_elapsed(remaining / 1000)}；待后续行情核验目标 K 线，暂不计评分。")
+            elif remaining is not None:
+                lines.append(f"发布时超出预计收盘 {_elapsed(abs(remaining) / 1000)}；待后续行情核验目标 K 线，暂不计评分。")
             else:
                 lines.append("待同一数据流后续行情核验目标 K 线，暂不计评分。")
         if forecast.get("status") == "completion_unknown":
             lines.append("这份历史记录缺少完成时间，无法按发布时间核定预测时效。")
+        if forecast.get("status") == "definition_unknown":
+            lines.append("这份历史记录缺少发布时的预测定义，单独保留，不计入准确率。")
         lines.append(f"提交 {_timestamp(row.get('submitted_at_ms'))} · 分析耗时 {_elapsed(row.get('elapsed_seconds'))}。")
         self.detail_text.setText("\n".join(lines))
         self.open_record_button.setEnabled(bool(row.get("record_path")))

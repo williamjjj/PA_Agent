@@ -93,6 +93,7 @@ class RecordResultDialog(QDialog):
             if frame and frame.bars:
                 overlay["chart_anchor_ts"] = frame.bars[0].ts_open
             overlay["chart_issued_at_ms"] = record.meta.completed_at_ms or 0
+            overlay["chart_market_identity"] = identity
             self.chart.set_decision(overlay)
         for title, value in (("诊断", diagnosis), ("决策原文", payload),
                              ("资讯依据", record.information_context),
