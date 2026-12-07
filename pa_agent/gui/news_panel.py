@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
 
 from pa_agent.data.connections import ConnectionError
 from pa_agent.data.information import query_information
+from pa_agent.data.mcp_client import MCPQuotaError
 from pa_agent.gui.information_dialog import render_information
 from pa_agent.gui.theme import palette, theme_manager
 from pa_agent.gui.watchlist import instrument_caption
@@ -84,12 +85,15 @@ class NewsRefreshWorker(QThread):
         snapshots, errors = [], []
         for profile in self.profiles:
             if self.cancel_token.is_set():
-                return
+                break
             try:
                 result = query_information(profile, self.query, self.identity["symbol"],
                                            self.identity["timeframe"])
                 snapshots.append({**result, "automatic": True,
                                   "market_identity": dict(self.identity)})
+            except MCPQuotaError as exc:
+                errors.append({"source_id": profile.id, "source": profile.name,
+                               "message": str(exc), "paused": True})
             except ConnectionError as exc:
                 errors.append({"source_id": profile.id, "source": profile.name, "message": str(exc)})
             except Exception as exc:  # noqa: BLE001 - no raw service exceptions across the Qt boundary.
@@ -97,6 +101,10 @@ class NewsRefreshWorker(QThread):
                                "message": f"资讯读取失败（{type(exc).__name__}），请检查数据源后重试。"})
         if not self.cancel_token.is_set():
             self.completed.emit(self.generation, snapshots, errors)
+        else:
+            paused = [error for error in errors if error.get("paused")]
+            if paused:
+                self.completed.emit(self.generation, [], paused)
 
 
 class NewsPanel(QWidget):
@@ -111,11 +119,16 @@ class NewsPanel(QWidget):
         self._worker = None
         self._generation = 0
         self._pending_refresh = False
+        self._pending_retry_paused = False
         self._stopped = False
         self._instrument: dict = {}
         self._identity: dict = {}
         self._snapshots: dict[str, dict] = {}
         self._errors: dict[str, str] = {}
+        self._paused_sources: dict[str, str] = {
+            profile.id: "该服务额度已耗尽。"
+            for profile in ctx.settings.data_sources.profiles if profile.quota_paused
+        }
         self._source_rows: list[str] = []
         self._selected_source = ""
         self._query_value = ""
@@ -159,12 +172,12 @@ class NewsPanel(QWidget):
         self.query_edit = QLineEdit()
         self.query_edit.setPlaceholderText("输入标的名称或新闻关键词")
         self.query_edit.setAccessibleName("当前标的的资讯检索内容")
-        self.query_edit.returnPressed.connect(self.refresh)
+        self.query_edit.returnPressed.connect(self._manual_refresh)
         self.query_edit.editingFinished.connect(self._query_edited)
         query_row.addWidget(self.query_edit, 1)
         self.refresh_button = QPushButton("刷新资讯")
         self.refresh_button.setObjectName("primaryButton")
-        self.refresh_button.clicked.connect(self.refresh)
+        self.refresh_button.clicked.connect(self._manual_refresh)
         query_row.addWidget(self.refresh_button)
         root.addLayout(query_row)
         options = QHBoxLayout()
@@ -279,7 +292,7 @@ class NewsPanel(QWidget):
             item["source_id"]: dict(item) for item in self._ctx.information_context
             if item.get("automatic") and item.get("market_identity") == identity and item.get("source_id")
         }
-        self._errors = {}
+        self._errors = dict(self._paused_sources)
         if self._worker is not None:
             self._worker.cancel_token.set()
         self._pending_refresh = self.auto_refresh_checkbox.isChecked()
@@ -297,7 +310,19 @@ class NewsPanel(QWidget):
             self._worker.cancel_token.set()
             self._pending_refresh = self.auto_refresh_checkbox.isChecked()
 
-    def refresh(self) -> None:
+    def _manual_refresh(self) -> None:
+        self.refresh(retry_paused=True)
+
+    def _set_quota_paused(self, source_ids, paused: bool) -> None:
+        changed = False
+        for profile in self._ctx.settings.data_sources.profiles:
+            if profile.id in source_ids and profile.quota_paused != paused:
+                profile.quota_paused = paused
+                changed = True
+        if changed:
+            self.settings_changed.emit()
+
+    def refresh(self, *, retry_paused: bool = False) -> None:
         if self._stopped:
             return
         self._deferred_refresh.stop()
@@ -305,9 +330,17 @@ class NewsPanel(QWidget):
         self._configure_timer()
         if self._worker is not None:
             self._pending_refresh = True
+            self._pending_retry_paused |= retry_paused
             return
+        if retry_paused or self._pending_retry_paused:
+            resumed = set(self._paused_sources)
+            for source_id in self._paused_sources:
+                self._errors.pop(source_id, None)
+            self._paused_sources.clear()
+            self._set_quota_paused(resumed, False)
+        self._pending_retry_paused = False
         self._pending_refresh = False
-        profiles = self._profiles()
+        profiles = [profile for profile in self._profiles() if profile.id not in self._paused_sources]
         self._populate_sources()
         if not self._identity.get("symbol"):
             self.status_label.setText("先在分析工作区选择标的，再刷新资讯。")
@@ -316,7 +349,10 @@ class NewsPanel(QWidget):
             self.status_label.setText("请输入资讯检索内容。")
             return
         if not profiles:
-            self.status_label.setText("尚未配置可自动查询的资讯来源。请在“管理资讯来源”连接服务并配置资讯用途。")
+            if self._paused_sources and self._profiles():
+                self.status_label.setText("资讯服务额度耗尽，自动读取已暂停。点击“刷新资讯”可重试一次。")
+            else:
+                self.status_label.setText("尚未配置可自动查询的资讯来源。请在“管理资讯来源”连接服务并配置资讯用途。")
             return
         copied_profiles = []
         for profile in profiles:
@@ -334,9 +370,17 @@ class NewsPanel(QWidget):
         worker.start()
 
     def _receive(self, generation: int, snapshots: list, errors: list) -> None:
-        if self._stopped or generation != self._generation:
+        if self._stopped:
             return
-        self._errors = {item["source_id"]: item["message"] for item in errors}
+        paused = {item["source_id"]: item["message"] for item in errors if item.get("paused")}
+        self._paused_sources.update(paused)
+        self._set_quota_paused(paused, True)
+        if generation != self._generation:
+            self._errors.update(paused)
+            self._populate_sources()
+            return
+        self._errors = {**self._paused_sources,
+                        **{item["source_id"]: item["message"] for item in errors}}
         active_source_ids = {profile.id for profile in self._profiles()}
         accepted = []
         for snapshot in snapshots:
@@ -349,6 +393,7 @@ class NewsPanel(QWidget):
         self.status_label.setText(
             f"已更新 {len(accepted)} 个来源 · {datetime.now():%H:%M:%S}"
             + (f" · {len(errors)} 个来源失败，选择来源查看原因" if errors else "")
+            + (f" · {len(self._paused_sources)} 个来源已暂停自动读取" if self._paused_sources else "")
         )
         self.snapshots_ready.emit(accepted)
 
@@ -426,7 +471,12 @@ class NewsPanel(QWidget):
             f"p {{ line-height: 1.5; }} a {{ color: {colors['blue']}; }}"
             f"hr {{ color: {colors['border']}; }}"
         )
-        if snapshot:
+        if source_id in self._paused_sources:
+            self.article_view.setPlainText(
+                f"该来源自动读取已暂停：{self._paused_sources[source_id]}\n\n"
+                "其他资讯来源继续刷新。点击“刷新资讯”可对该来源重试一次。"
+            )
+        elif snapshot:
             from html import escape
             prefix = f"<p><b>最近获取失败：</b>{escape(error)}</p>" if error else ""
             self.article_view.setHtml(prefix + render_information(snapshot))
@@ -447,7 +497,9 @@ class NewsPanel(QWidget):
             snapshot = self._snapshots.get(source_id)
             fresh = snapshot is not None and _fresh(snapshot, max_age, now)
             error = self._errors.get(source_id)
-            if error:
+            if source_id in self._paused_sources:
+                status = "额度耗尽 · 已暂停" + (" · 沿用有效资料" if fresh else "")
+            elif error:
                 status = "刷新失败 · 沿用有效资料" if fresh else "获取失败"
             elif fresh:
                 status = "有效"
@@ -469,6 +521,7 @@ class NewsPanel(QWidget):
     def shutdown(self) -> None:
         self._stopped = True
         self._pending_refresh = False
+        self._pending_retry_paused = False
         self._timer.stop()
         self._deferred_refresh.stop()
         self._freshness_timer.stop()

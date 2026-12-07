@@ -22,6 +22,10 @@ class MCPToolError(ConnectionError):
     """The server returned a tool-level isError result."""
 
 
+class MCPQuotaError(MCPToolError):
+    """A verified service response reports that its data quota is exhausted."""
+
+
 class MCPProtocolError(ConnectionError):
     """The server rejected a JSON-RPC operation."""
 
@@ -91,18 +95,31 @@ async def _catalog(session, initialized) -> dict:
     return catalog
 
 
-def decode_tool_result(result):
+def decode_tool_result(result, profile: SourceProfile | None = None):
+    if result.structuredContent is not None:
+        payload = result.structuredContent
+    else:
+        texts = [item.text for item in result.content if item.type == "text"]
+        payload = {"text": "\n".join(texts)}
+        if len(texts) == 1:
+            try:
+                payload = json.loads(texts[0])
+            except ValueError:
+                pass
+    # Verified official response: the service omits isError and returns only
+    # this message when credits are exhausted. Never inspect news body text.
+    if (
+        profile is not None
+        and origin(profile.url) == "https://mxapi.eastmoney.com:443"
+        and isinstance(payload, dict)
+        and set(payload) == {"message"}
+        and isinstance(payload["message"], str)
+        and payload["message"].strip().startswith("你的积分已用完")
+    ):
+        raise MCPQuotaError("东方财富妙想服务积分已用完。")
     if result.isError:
         raise MCPToolError("MCP 工具执行失败，请检查查询条件、授权权限或服务额度。")
-    if result.structuredContent is not None:
-        return result.structuredContent
-    texts = [item.text for item in result.content if item.type == "text"]
-    if len(texts) == 1:
-        try:
-            return json.loads(texts[0])
-        except ValueError:
-            pass
-    return {"text": "\n".join(texts)}
+    return payload
 
 
 def validate_tool_arguments(tool: dict, arguments: dict) -> None:
@@ -122,14 +139,14 @@ def validate_tool_arguments(tool: dict, arguments: dict) -> None:
         raise ConnectionError("MCP 参数不符合工具要求，请重新生成查询。") from None
 
 
-async def _call(session, tool, arguments, *, paginate, max_pages):
+async def _call(session, tool, arguments, *, paginate, max_pages, profile=None):
     validate_tool_arguments(tool, arguments)
     pages = []
     seen = set()
     next_cursor = None
     has_more = False
     for _ in range(max_pages if paginate else 1):
-        result = decode_tool_result(await session.call_tool(tool["name"], arguments))
+        result = decode_tool_result(await session.call_tool(tool["name"], arguments), profile)
         pages.append(result)
         data = result.get("data", result) if isinstance(result, dict) else {}
         data = data if isinstance(data, dict) else {}
@@ -196,7 +213,9 @@ async def _request(
         tool = next((tool for tool in tools if tool["name"] == name), None)
         if tool is None:
             raise ConnectionError("服务未提供所需 MCP 工具，请更新服务能力目录。")
-        return await _call(session, tool, arguments or {}, paginate=paginate, max_pages=max_pages)
+        return await _call(
+            session, tool, arguments or {}, paginate=paginate, max_pages=max_pages, profile=profile
+        )
 
 
 def _run(profile, operation, **kwargs):

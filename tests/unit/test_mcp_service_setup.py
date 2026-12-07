@@ -11,6 +11,7 @@ from mcp import types
 from pa_agent.config.settings import Settings
 from pa_agent.data.connections import ConnectionError
 from pa_agent.data.mcp_client import (
+    MCPQuotaError,
     MCPToolError,
     _all_pages,
     _call,
@@ -27,6 +28,11 @@ from pa_agent.data.mcp_setup import (
     redact_setup_text,
 )
 from pa_agent.data.source_config import SourceProfile
+
+# Exact message-only payload observed in the packaged app on 2026-12-08.
+MX_QUOTA_MESSAGE = (
+    "你的积分已用完～请前往 https://ai.eastmoney.com/work 购买套餐包补充积分，即可继续使用。"
+)
 
 
 def profile(**kwargs):
@@ -719,3 +725,64 @@ def test_mx_sample_depth_does_not_limit_requested_history(monkeypatch):
     market = market_profile_for_mcp(compiled)
     assert market.max_bars == 3000
     assert compiled.mcp_recipes["market"]["verified_sample_bars"] == 1
+
+
+@pytest.mark.parametrize("structured", [True, False])
+def test_official_mx_message_only_quota_is_a_tool_error_without_iserror(structured):
+    p = profile().model_copy(update={"url": "https://mxapi.eastmoney.com/mxds/mcp"})
+    payload = {"message": MX_QUOTA_MESSAGE}
+    result = types.CallToolResult(
+        content=[types.TextContent(type="text", text=json.dumps(payload))],
+        structuredContent=payload if structured else None,
+        isError=False,
+    )
+    with pytest.raises(MCPQuotaError, match="积分已用完") as error:
+        decode_tool_result(result, p)
+    assert isinstance(error.value, MCPToolError)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"content": MX_QUOTA_MESSAGE},
+        {"message": MX_QUOTA_MESSAGE, "data": [{"title": "积分制度报道"}]},
+        {"message": "新闻报道提到：你的积分已用完"},
+    ],
+)
+def test_valid_news_with_quota_words_is_not_misclassified(payload):
+    p = profile().model_copy(update={"url": "https://mxapi.eastmoney.com/mxds/mcp"})
+    result = types.CallToolResult(content=[], structuredContent=payload)
+    assert decode_tool_result(result, p) == payload
+
+
+def test_quota_detection_does_not_apply_to_other_origins():
+    result = types.CallToolResult(content=[], structuredContent={"message": MX_QUOTA_MESSAGE})
+    assert decode_tool_result(result, profile()) == {"message": MX_QUOTA_MESSAGE}
+
+
+def test_quota_payload_never_creates_information_snapshot(monkeypatch, tmp_path):
+    from pa_agent.data.information import query_information
+
+    p = profile(
+        mcp_catalog={"tools": [tool()]},
+        mcp_recipes={"information": {"tool": "search_news", "arguments": {"query": "{query}"}}},
+    ).model_copy(update={"url": "https://mxapi.eastmoney.com/mxds/mcp"})
+
+    async def call_tool(name, arguments):
+        return types.CallToolResult(content=[], structuredContent={"message": MX_QUOTA_MESSAGE})
+
+    async def request(profile, operation, **kwargs):
+        return await _call(
+            SimpleNamespace(call_tool=call_tool),
+            tool(),
+            kwargs["arguments"],
+            paginate=False,
+            max_pages=1,
+            profile=profile,
+        )
+
+    monkeypatch.setattr("pa_agent.data.mcp_client._request", request)
+    monkeypatch.setattr("pa_agent.config.paths.DATA_ROOT", tmp_path)
+    with pytest.raises(MCPQuotaError):
+        query_information(p, "黄金", "XAUUSD", "1h")
+    assert not (tmp_path / "information").exists()

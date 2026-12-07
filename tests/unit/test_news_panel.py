@@ -5,7 +5,7 @@ from threading import Event, current_thread, main_thread
 from time import monotonic
 
 import pytest
-from PyQt6.QtCore import QThread
+from PyQt6.QtCore import Qt, QThread
 
 from pa_agent.app_context import AppContext
 from pa_agent.config.settings import Settings
@@ -179,3 +179,121 @@ def test_source_failure_keeps_recent_snapshot_and_explains_error(panel):
     assert len(panel.context_for_analysis()) == 1
     assert "刷新失败" in panel.sources_table.item(0, 3).text()
     assert "接口请求超时" in panel.article_view.toPlainText()
+
+
+def test_quota_pauses_only_affected_source_until_explicit_retry(panel, qtbot, monkeypatch):
+    from pa_agent.data.mcp_client import MCPQuotaError
+    panel._ctx.settings.data_sources.profiles.append(_profile(id="custom:second", name="金十"))
+    calls = []
+    exhausted = True
+
+    def query(profile, query, symbol, timeframe):
+        calls.append(profile.id)
+        if profile.id == "custom:news" and exhausted:
+            raise MCPQuotaError("东方财富妙想服务积分已用完。")
+        return _snapshot(source_id=profile.id, identity={**IDENTITY, "symbol": symbol, "timeframe": timeframe})
+
+    monkeypatch.setattr("pa_agent.gui.news_panel.query_information", query)
+    with qtbot.waitSignal(panel.snapshots_ready):
+        panel.refresh()
+    qtbot.waitUntil(lambda: panel._worker is None)
+    assert set(panel._paused_sources) == {"custom:news"}
+    assert [item["source_id"] for item in panel._ctx.information_context] == ["custom:second"]
+    assert "已暂停" in panel.sources_table.item(0, 3).text()
+
+    # The timer and an instrument switch keep the quota pause by service id.
+    with qtbot.waitSignal(panel.snapshots_ready):
+        panel._timer.timeout.emit()
+    qtbot.waitUntil(lambda: panel._worker is None)
+    panel.set_instrument({**IDENTITY, "symbol": "MSFT"})
+    with qtbot.waitSignal(panel.snapshots_ready):
+        panel.refresh()
+    qtbot.waitUntil(lambda: panel._worker is None)
+    assert calls.count("custom:news") == 1 and calls.count("custom:second") == 3
+
+    # One explicit attempt is allowed, then a repeated quota error pauses again.
+    with qtbot.waitSignal(panel.snapshots_ready):
+        qtbot.mouseClick(panel.refresh_button, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: panel._worker is None)
+    assert calls.count("custom:news") == 2 and "custom:news" in panel._paused_sources
+    with qtbot.waitSignal(panel.snapshots_ready):
+        panel.refresh()
+    qtbot.waitUntil(lambda: panel._worker is None)
+    assert calls.count("custom:news") == 2
+
+    exhausted = False
+    with qtbot.waitSignal(panel.snapshots_ready):
+        qtbot.mouseClick(panel.refresh_button, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: panel._worker is None)
+    assert not panel._paused_sources
+    with qtbot.waitSignal(panel.snapshots_ready):
+        panel.refresh()
+    qtbot.waitUntil(lambda: panel._worker is None)
+    assert calls.count("custom:news") == 4
+
+
+def test_quota_during_instrument_switch_still_pauses_service(panel, qtbot, monkeypatch):
+    from pa_agent.data.mcp_client import MCPQuotaError
+    started, release = Event(), Event()
+    calls = []
+
+    def query(*args):
+        calls.append(True)
+        started.set()
+        assert release.wait(5)
+        raise MCPQuotaError("东方财富妙想服务积分已用完。")
+
+    monkeypatch.setattr("pa_agent.gui.news_panel.query_information", query)
+    panel.refresh()
+    qtbot.waitUntil(started.is_set)
+    panel.set_instrument({**IDENTITY, "symbol": "MSFT"})
+    release.set()
+    qtbot.waitUntil(lambda: panel._worker is None)
+    assert "custom:news" in panel._paused_sources
+    panel._timer.timeout.emit()
+    panel.set_instrument({**IDENTITY, "symbol": "AAPL"})
+    panel.refresh()
+    assert len(calls) == 1 and panel._worker is None
+    assert panel._ctx.information_context == []
+    assert "已暂停" in panel.status_label.text()
+
+
+def test_quota_pause_survives_settings_reload_and_manual_retry_is_persisted(panel, qtbot, monkeypatch, tmp_path):
+    from pa_agent.config.settings import load_settings, save_settings
+    from pa_agent.data.mcp_client import MCPQuotaError
+    path = tmp_path / "settings.json"
+    calls = []
+    restored = None
+
+    def query(*args):
+        calls.append(True)
+        raise MCPQuotaError("东方财富妙想服务积分已用完。")
+
+    monkeypatch.setattr("pa_agent.gui.news_panel.query_information", query)
+    panel.settings_changed.connect(lambda: save_settings(panel._ctx.settings, path))
+    with qtbot.waitSignal(panel.snapshots_ready):
+        panel.refresh()
+    qtbot.waitUntil(lambda: panel._worker is None)
+    saved = load_settings(path)
+    assert saved.data_sources.profiles[0].quota_paused is True
+    try:
+        restored = NewsPanel(AppContext(settings=saved))
+        qtbot.addWidget(restored)
+        restored.set_instrument(IDENTITY)
+        restored.refresh()
+        assert restored._worker is None and len(calls) == 1
+        changes = []
+
+        def persist():
+            changes.append(restored._ctx.settings.data_sources.profiles[0].quota_paused)
+            save_settings(restored._ctx.settings, path)
+
+        restored.settings_changed.connect(persist)
+        with qtbot.waitSignal(restored.snapshots_ready):
+            qtbot.mouseClick(restored.refresh_button, Qt.MouseButton.LeftButton)
+        qtbot.waitUntil(lambda: restored._worker is None)
+        assert changes == [False, True]
+        assert len(calls) == 2 and load_settings(path).data_sources.profiles[0].quota_paused
+    finally:
+        if restored is not None:
+            restored.shutdown()

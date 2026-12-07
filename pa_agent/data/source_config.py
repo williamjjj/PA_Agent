@@ -49,6 +49,7 @@ class SourceProfile(BaseModel):
     mcp_recipes: dict = Field(default_factory=dict)
     mcp_credential_origin: str = ""
     mcp_server_id: str = ""
+    quota_paused: bool = False
     description: str = ""
 
     @field_validator("id")
